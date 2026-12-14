@@ -8,6 +8,9 @@ let HISTORY = null;
 let costChart = null;
 let omvChart = null;
 let OMV_MODEL_GROUPS = new Map();
+const OMV_SELECTED_MAKES = new Set();
+const OMV_SELECTED_MODEL_IDS = new Set();
+const OMV_SELECTED_GROUP_KEYS = new Set();
 
 async function load() {
   HISTORY = await (await fetch("data/cost_history.json")).json();
@@ -91,13 +94,16 @@ function initFilters() {
       $("costChartTo").value = $("costChartFrom").value;
     }
     renderChart();
+    renderOmvMovers();
   });
   $("costChartTo").addEventListener("change", () => {
     if ($("costChartTo").value < $("costChartFrom").value) {
       $("costChartFrom").value = $("costChartTo").value;
     }
     renderChart();
+    renderOmvMovers();
   });
+  $("omvMoverBasis").addEventListener("change", renderOmvMovers);
 }
 
 function filtered() {
@@ -120,7 +126,116 @@ function render() {
   const rows = filtered();
   renderKPIs(rows);
   renderTable(rows);
+  renderOmvMovers();
   renderChart(rows);
+}
+
+function getOmvChanges() {
+  const currentMonth = $("costMonth").value;
+  const basis = $("omvMoverBasis").value;
+  const previousMonth = (HISTORY?.months || []).filter((month) => month < currentMonth).at(-1) || null;
+  const selectedWindow = (HISTORY?.months || []).filter((month) => basis === "window-average"
+    ? month >= $("costChartFrom").value && month <= $("costChartTo").value && month < currentMonth
+    : month === previousMonth,
+  );
+  const comparisonMonths = basis === "window-average" ? selectedWindow : previousMonth ? [previousMonth] : [];
+  const baselineLabel = basis === "window-average"
+    ? `selected-window average (${selectedWindow[0] || "—"} to ${selectedWindow.at(-1) || "—"})`
+    : `previous month (${previousMonth || "unavailable"})`;
+  if (!currentMonth || !comparisonMonths.length) {
+    return { currentMonth, previousMonth, basis, baselineLabel, comparisonMonths, changes: [] };
+  }
+  const omvIndex = HISTORY.fields.indexOf("omv");
+  if (omvIndex < 0) throw new Error("OMV is missing from car cost history.");
+  const changes = (HISTORY.models || []).flatMap((model) => {
+    if (!matchesCostChartFilters(model, new Set(), currentMonth)) return [];
+    const baselineValues = comparisonMonths
+      .map((month) => model.s[month]?.[omvIndex])
+      .filter((value) => value != null);
+    const current = model.s[currentMonth]?.[omvIndex];
+    if (!baselineValues.length || current == null) return [];
+    const baseline = Math.round(baselineValues.reduce((sum, value) => sum + value, 0) / baselineValues.length);
+    const change = current - baseline;
+    return change ? [{
+      make: model.make,
+      model: model.model,
+      previous: baseline,
+      current,
+      change,
+      percent: baseline ? change / baseline * 100 : null,
+    }] : [];
+  });
+  changes.sort((a, b) => b.change - a.change || a.make.localeCompare(b.make) || a.model.localeCompare(b.model));
+  return { currentMonth, previousMonth, basis, baselineLabel, comparisonMonths, changes };
+}
+
+function renderOmvMovers() {
+  const gainers = $("omvGainers");
+  const decliners = $("omvDecliners");
+  if (!gainers || !decliners || !HISTORY) return;
+  const { currentMonth, previousMonth, basis, baselineLabel, comparisonMonths, changes } = getOmvChanges();
+  const windowNote = $("omvMoverWindowNote");
+  windowNote.hidden = basis !== "window-average";
+  if (basis === "window-average") {
+    windowNote.textContent = `Average uses the Cost Overview range through ${currentMonth}.`;
+  }
+  $("omvMoverPeriod").textContent = comparisonMonths.length
+    ? `${currentMonth} vs ${basis === "window-average" ? "window average" : previousMonth}`
+    : "No comparison available";
+  gainers.replaceChildren();
+  decliners.replaceChildren();
+  if (!comparisonMonths.length) {
+    $("omvMoverNote").textContent = basis === "window-average"
+      ? "No months fall within the selected Cost Overview window up to the current month."
+      : "There is no earlier cost snapshot to compare with this month.";
+    return;
+  }
+  $("omvMoverNote").textContent = `Top five OMV increases and decreases vs ${baselineLabel}. The dollar and percent deltas are ${basis === "window-average" ? "current OMV minus the average OMV in the selected window" : "current OMV minus the previous month's OMV"}. Listed models are matched by model identity; current Cost Tracker filters apply.`;
+  const renderSide = (container, movers) => {
+    if (!movers.length) {
+      const empty = document.createElement("p");
+      empty.className = "table-note stock-empty";
+      empty.textContent = "No matching OMV changes.";
+      container.appendChild(empty);
+      return;
+    }
+    movers.forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "stock-card stock-mover-card";
+      const heading = document.createElement("div");
+      heading.className = "stock-card-head";
+      const make = document.createElement("strong");
+      make.textContent = item.make;
+      const model = document.createElement("span");
+      model.className = "stock-model";
+      model.textContent = item.model;
+      heading.append(make, model);
+      const quote = document.createElement("div");
+      quote.className = "stock-quote";
+      const amount = document.createElement("strong");
+      amount.className = "stock-quote-value";
+      amount.textContent = `${item.change > 0 ? "+" : "−"}$${Math.abs(item.change).toLocaleString("en-SG")}`;
+      const percent = document.createElement("span");
+      percent.className = `stock-delta ${item.change > 0 ? "positive" : "negative"}`;
+      percent.textContent = item.percent == null
+        ? "NEW"
+        : `${item.change > 0 ? "▲" : "▼"} ${Math.abs(item.percent).toFixed(1)}%`;
+      quote.append(amount, percent);
+      const caption = document.createElement("span");
+      caption.className = "stock-caption";
+      caption.textContent = `Δ vs ${basis === "window-average" ? "window average" : "previous month"}`;
+      const footer = document.createElement("div");
+      footer.className = "stock-card-foot";
+      const values = document.createElement("span");
+      const baselineName = basis === "window-average" ? "Window avg" : previousMonth;
+      values.textContent = `${baselineName} $${item.previous.toLocaleString("en-SG")} → ${currentMonth} $${item.current.toLocaleString("en-SG")}`;
+      footer.appendChild(values);
+      card.append(heading, quote, caption, footer);
+      container.appendChild(card);
+    });
+  };
+  renderSide(gainers, changes.filter((item) => item.change > 0).slice(0, 5));
+  renderSide(decliners, changes.filter((item) => item.change < 0).slice(-5).reverse());
 }
 
 function renderKPIs(rows) {
@@ -319,30 +434,30 @@ function matchesCostChartFilters(model, selectedCars, month) {
 }
 
 function initOmvFilters() {
-  const makes = [...new Set((HISTORY?.models || []).map((model) => model.make))].sort();
-  makes.forEach((make) => $("omvMake").add(new Option(make, make)));
-  $("omvMake").addEventListener("change", () => {
-    const hasSelection = [...$("omvMake").selectedOptions].some((option) => option.value);
-    const placeholder = [...$("omvMake").options].find((option) => !option.value);
-    if (placeholder) placeholder.selected = !hasSelection;
+  $("omvMakeSearch").addEventListener("input", refreshOmvMakes);
+  $("omvModelSearch").addEventListener("input", refreshOmvModels);
+  $("omvSuggestedGroupsSearch").addEventListener("input", refreshOmvSuggestedGroups);
+  $("omvMake").addEventListener("toggle", () => {
+    if ($("omvMake").open) $("omvMakeSearch").focus();
+  });
+  $("omvModel").addEventListener("toggle", () => {
+    if ($("omvModel").open) $("omvModelSearch").focus();
+  });
+  $("omvSuggestedGroups").addEventListener("toggle", () => {
+    if ($("omvSuggestedGroups").open) $("omvSuggestedGroupsSearch").focus();
+  });
+  $("omvChartPanel").addEventListener("toggle", () => {
+    if ($("omvChartPanel").open && omvChart) {
+      requestAnimationFrame(() => omvChart.resize());
+    }
+  });
+  refreshOmvMakes();
+  $("clearOmvCars").addEventListener("click", () => {
+    OMV_SELECTED_MODEL_IDS.clear();
+    OMV_SELECTED_GROUP_KEYS.clear();
+    OMV_MODEL_GROUPS.clear();
     refreshOmvModels();
     refreshOmvSuggestedGroups();
-    renderOmvChart();
-  });
-  $("omvModel").addEventListener("change", () => {
-    const hasSelection = [...$("omvModel").selectedOptions].some((option) => option.value);
-    const placeholder = [...$("omvModel").options].find((option) => !option.value);
-    if (placeholder) placeholder.selected = !hasSelection;
-    renderOmvChart();
-  });
-  $("clearOmvCars").addEventListener("click", () => {
-    OMV_MODEL_GROUPS.clear();
-    [...$("omvModel").options].forEach((option) => {
-      option.selected = !option.value;
-    });
-    [...$("omvSuggestedGroups").options].forEach((option) => {
-      option.selected = false;
-    });
     renderOmvChart();
   });
   $("addOmvGroup").addEventListener("click", addSelectedOmvGroups);
@@ -350,32 +465,102 @@ function initOmvFilters() {
   refreshOmvSuggestedGroups();
 }
 
+function getOmvPickerQuery(id) {
+  return $(`${id}Search`).value.trim().toLowerCase();
+}
+
+function updateOmvPickerSummary(id, count, singleLabel, emptyLabel, pluralLabel) {
+  const summary = $(`${id}Summary`);
+  if (!count) {
+    summary.textContent = emptyLabel;
+    return;
+  }
+  summary.textContent = count === 1 ? singleLabel : `${count} ${pluralLabel} selected`;
+}
+
+function appendOmvPickerOptions(id, items, selectedValues, onChange, grouped = false) {
+  const container = $(`${id}Options`);
+  const query = getOmvPickerQuery(id);
+  container.replaceChildren();
+  let currentGroup = "";
+  let shown = 0;
+  for (const item of items) {
+    if (query && !item.label.toLowerCase().includes(query)) continue;
+    if (grouped && item.group !== currentGroup) {
+      currentGroup = item.group;
+      const heading = document.createElement("span");
+      heading.className = "multi-picker-group";
+      heading.textContent = currentGroup;
+      container.appendChild(heading);
+    }
+    const label = document.createElement("label");
+    label.className = "multi-picker-option";
+    if (item.title) label.title = item.title;
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.value = item.value;
+    checkbox.checked = selectedValues.has(item.value);
+    checkbox.addEventListener("change", () => onChange(item, checkbox.checked));
+    const text = document.createElement("span");
+    text.textContent = item.label;
+    label.append(checkbox, text);
+    container.appendChild(label);
+    shown++;
+  }
+  if (!shown) {
+    const empty = document.createElement("span");
+    empty.className = "multi-picker-empty";
+    empty.textContent = query ? "No matches" : "No options available";
+    container.appendChild(empty);
+  }
+}
+
+function refreshOmvMakes() {
+  const makes = [...new Set((HISTORY?.models || []).map((model) => model.make))].sort();
+  appendOmvPickerOptions(
+    "omvMake",
+    makes.map((make) => ({ value: make, label: make })),
+    OMV_SELECTED_MAKES,
+    (item, checked) => {
+      if (checked) OMV_SELECTED_MAKES.add(item.value);
+      else OMV_SELECTED_MAKES.delete(item.value);
+      updateOmvPickerSummary("omvMake", OMV_SELECTED_MAKES.size, [...OMV_SELECTED_MAKES][0], "All makes", "makes");
+      refreshOmvModels();
+      refreshOmvSuggestedGroups();
+      renderOmvChart();
+    },
+  );
+  updateOmvPickerSummary("omvMake", OMV_SELECTED_MAKES.size, [...OMV_SELECTED_MAKES][0], "All makes", "makes");
+}
+
 function refreshOmvModels() {
-  const select = $("omvModel");
-  const selectedIds = new Set([...select.selectedOptions].map((option) => option.value).filter(Boolean));
-  const selectedMakes = new Set([...$("omvMake").selectedOptions].map((option) => option.value).filter(Boolean));
+  const selectedMakes = OMV_SELECTED_MAKES;
   const models = (HISTORY?.models || [])
     .filter((model) => Object.values(model.s || {}).some((values) => values[0] != null))
     .filter((model) => !selectedMakes.size || selectedMakes.has(model.make))
     .sort((a, b) => a.make.localeCompare(b.make) || a.model.localeCompare(b.model) || a.id.localeCompare(b.id));
-  select.innerHTML = '<option value="" disabled>Select cars</option>';
-  let currentMake = "";
-  let group = null;
-  for (const model of models) {
-    if (model.make !== currentMake) {
-      currentMake = model.make;
-      group = document.createElement("optgroup");
-      group.label = currentMake;
-      select.appendChild(group);
-    }
+  const availableIds = new Set(models.map((model) => model.id));
+  for (const id of OMV_SELECTED_MODEL_IDS) {
+    if (!availableIds.has(id)) OMV_SELECTED_MODEL_IDS.delete(id);
+  }
+  const items = models.map((model) => {
     const details = [model.fuel, model.cat ? `Cat ${model.cat}` : ""].filter(Boolean).join(", ");
     const label = `${model.model}${details ? ` (${details})` : ""}`;
-    const option = new Option(label, model.id);
-    option.selected = selectedIds.has(model.id);
-    group.appendChild(option);
-  }
-  if (!selectedIds.size) select.options[0].selected = true;
-  select.disabled = !models.length;
+    return { value: model.id, label, group: model.make };
+  });
+  appendOmvPickerOptions("omvModel", items, OMV_SELECTED_MODEL_IDS, (item, checked) => {
+    if (checked) OMV_SELECTED_MODEL_IDS.add(item.value);
+    else OMV_SELECTED_MODEL_IDS.delete(item.value);
+    updateOmvPickerSummary(
+      "omvModel",
+      OMV_SELECTED_MODEL_IDS.size,
+      models.find((model) => model.id === item.value)?.model || "1 car selected",
+      "Choose cars",
+      "cars",
+    );
+    renderOmvChart();
+  }, true);
+  updateOmvPickerSummary("omvModel", OMV_SELECTED_MODEL_IDS.size, "1 car selected", "Choose cars", "cars");
   if (!models.length) $("omvNote").textContent = "No models with OMV history are available for the selected makes.";
 }
 
@@ -393,7 +578,7 @@ function getOmvModelFamily(model) {
 }
 
 function getOmvSuggestedGroups() {
-  const selectedMakes = new Set([...$("omvMake").selectedOptions].map((option) => option.value).filter(Boolean));
+  const selectedMakes = OMV_SELECTED_MAKES;
   const groups = new Map();
   for (const model of HISTORY.models) {
     if (!Object.values(model.s || {}).some((values) => values[0] != null)) continue;
@@ -410,25 +595,47 @@ function getOmvSuggestedGroups() {
 }
 
 function refreshOmvSuggestedGroups() {
-  const select = $("omvSuggestedGroups");
-  select.innerHTML = '<option value="">Suggested model groups (same make)</option>';
-  for (const group of getOmvSuggestedGroups()) {
+  const groups = getOmvSuggestedGroups();
+  const availableKeys = new Set(groups.map((group) => group.key));
+  for (const key of OMV_SELECTED_GROUP_KEYS) {
+    if (!availableKeys.has(key)) OMV_SELECTED_GROUP_KEYS.delete(key);
+  }
+  const items = groups.map((group) => {
     const names = group.models.map((model) => model.model);
     const summary = names.length > 3 ? `${names.slice(0, 3).join(" / ")} +${names.length - 3} more` : names.join(" / ");
-    const option = new Option(`${group.models[0].make}: ${summary}`, group.key);
-    option.title = `Review candidates: ${names.join("; ")}`;
-    select.add(option);
-  }
+    return {
+      value: group.key,
+      label: `${group.models[0].make}: ${summary}`,
+      title: `Review candidates: ${names.join("; ")}`,
+    };
+  });
+  appendOmvPickerOptions("omvSuggestedGroups", items, OMV_SELECTED_GROUP_KEYS, (item, checked) => {
+    if (checked) OMV_SELECTED_GROUP_KEYS.add(item.value);
+    else OMV_SELECTED_GROUP_KEYS.delete(item.value);
+    updateOmvPickerSummary(
+      "omvSuggestedGroups",
+      OMV_SELECTED_GROUP_KEYS.size,
+      "1 group selected",
+      "Choose groups to review",
+      "groups",
+    );
+  });
+  updateOmvPickerSummary(
+    "omvSuggestedGroups",
+    OMV_SELECTED_GROUP_KEYS.size,
+    "1 group selected",
+    "Choose groups to review",
+    "groups",
+  );
 }
 
 function addSelectedOmvGroups() {
   const groups = getOmvSuggestedGroups();
-  const selectedGroups = new Set([...$("omvSuggestedGroups").selectedOptions].map((option) => option.value).filter(Boolean));
-  if (!selectedGroups.size) {
-    $("omvNote").textContent = "Choose one or more suggested groups first; candidate model names are available in each option's details.";
+  if (!OMV_SELECTED_GROUP_KEYS.size) {
+    $("omvNote").textContent = "Choose one or more suggested groups first; hover over a group to review its candidate models.";
     return;
   }
-  const chosenGroups = groups.filter((group) => selectedGroups.has(group.key));
+  const chosenGroups = groups.filter((group) => OMV_SELECTED_GROUP_KEYS.has(group.key));
   const ids = new Set(chosenGroups.flatMap((group) => group.models.map((model) => model.id)));
   chosenGroups.forEach((group) => {
     OMV_MODEL_GROUPS.set(group.key, {
@@ -436,12 +643,10 @@ function addSelectedOmvGroups() {
       ids: group.models.map((model) => model.id),
     });
   });
-  [...$("omvModel").options].forEach((option) => {
-    if (ids.has(option.value)) option.selected = true;
-  });
-  const placeholder = [...$("omvModel").options].find((option) => !option.value);
-  if (placeholder) placeholder.selected = false;
-  [...$("omvSuggestedGroups").options].forEach((option) => { option.selected = false; });
+  ids.forEach((id) => OMV_SELECTED_MODEL_IDS.add(id));
+  OMV_SELECTED_GROUP_KEYS.clear();
+  refreshOmvModels();
+  refreshOmvSuggestedGroups();
   renderOmvChart();
 }
 
@@ -452,7 +657,7 @@ function renderOmvChart() {
     omvChart.destroy();
     omvChart = null;
   }
-  const selectedIds = new Set([...$("omvModel").selectedOptions].map((option) => option.value).filter(Boolean));
+  const selectedIds = OMV_SELECTED_MODEL_IDS;
   const selectedModels = HISTORY.models.filter((model) => selectedIds.has(model.id));
   if (!selectedModels.length) {
     $("omvChartWrap").hidden = true;
@@ -575,6 +780,7 @@ function exportCostWorkbook() {
     if (rows.length) XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), name);
   };
   const costRows = filtered();
+  const omvMovers = getOmvChanges();
   const fields = [
     ["Make", "make"], ["Model", "model"], ["Fuel", "fuel"], ["COE category", "coe_cat"],
     ["CC", "cc"], ["KW", "kw"], ["OMV", "omv"], ["ARF", "arf"],
@@ -586,6 +792,13 @@ function exportCostWorkbook() {
   addSheet("Cost Breakdown", [
     fields.map(([label]) => label),
     ...costRows.map((row) => fields.map(([, field]) => row[field] ?? "")),
+  ]);
+  addSheet("OMV Changes", [
+    ["Make", "Model", "Comparison basis", "Baseline OMV", "Current month", "Current OMV", "Change", "Change (%)"],
+    ...omvMovers.changes.map((item) => [
+      item.make, item.model, omvMovers.baselineLabel, item.previous, omvMovers.currentMonth,
+      item.current, item.change, item.percent,
+    ]),
   ]);
   const addChart = (chartId, sheetName) => {
     const chart = Chart.getChart(chartId);

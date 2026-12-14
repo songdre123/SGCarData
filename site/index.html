@@ -14,7 +14,7 @@
 
 
 <title>LTA Car Dashboard</title>
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=6">
     <link rel="icon" type="image/png" href="favicon.png">
 
 </head>
@@ -33,6 +33,7 @@
     <a class="nav-link" href="explorer.html?t=trf">Transfers</a>
     <a class="nav-link" href="commercial.html">Commercial vehicles</a>
     <a class="nav-link" href="coe.html">COE</a>
+    <a class="nav-link" href="correlations.html">Correlations</a>
     <a class="nav-link" href="blog.html">Blog</a>
   </nav>
   <div class="header-actions">
@@ -73,6 +74,62 @@
       <section class="kpi-grid" id="kpiGrid"></section>
     </div>
   </details>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Selected-window overview</h2></div>
+    <div class="filters">
+      <label>From <select id="windowFrom" aria-label="Overview start month"></select></label>
+      <label>To <select id="windowTo" aria-label="Overview end month"></select></label>
+      <label>Makes <select id="windowMakes" multiple size="1" aria-label="Overview make filter" title="Select multiple makes. No selection shows the top makes."></select></label>
+      <label>AMD / PI <select id="windowImporters" multiple size="1" aria-label="Overview importer filter" title="Select AMD, PI, or both."></select></label>
+      <label>Fuel <select id="windowFuels" multiple size="1" aria-label="Overview fuel filter" title="Select multiple fuel types."></select></label>
+      <label>Body <select id="windowBodies" multiple size="1" aria-label="Overview body filter" title="Select multiple body types."></select></label>
+      <button class="btn ghost" id="clearWindowFilters" type="button">Clear filters</button>
+    </div>
+    <p class="table-note" id="windowOverviewNote"></p>
+    <div id="windowOverviewCards" class="stock-grid"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Biggest growers and decliners</h2>
+      <label>Rank by
+        <select id="windowRankMode">
+          <option value="units">Unit change</option>
+          <option value="percent">Percentage change</option>
+        </select>
+      </label>
+    </div>
+    <p class="table-note" id="windowRankNote">Comparing makes between the first and last month in the selected window.</p>
+    <div class="split market-movers">
+      <section>
+        <h3 class="stock-section-title">Biggest growers</h3>
+        <div class="table-wrap">
+          <table><thead><tr><th>Make</th><th class="num">Start</th><th class="num">End</th><th class="num">Change</th><th class="num">Change %</th></tr></thead>
+            <tbody id="windowGrowers"></tbody></table>
+        </div>
+      </section>
+      <section>
+        <h3 class="stock-section-title">Biggest decliners</h3>
+        <div class="table-wrap">
+          <table><thead><tr><th>Make</th><th class="num">Start</th><th class="num">End</th><th class="num">Change</th><th class="num">Change %</th></tr></thead>
+            <tbody id="windowDecliners"></tbody></table>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>YTD registrations across years</h2></div>
+    <p class="table-note" id="windowYtdNote"></p>
+    <div class="chart-wrap" style="height:min(38vh,300px)"><canvas id="windowYtdChart"></canvas></div>
+    <div class="table-wrap">
+      <table id="windowYtdTable">
+        <thead><tr><th>Year</th><th class="num">YTD units</th><th class="num">Change</th><th class="num">Change %</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
 
   <details class="panel" open>
     <summary class="panel-head">
@@ -360,7 +417,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="ui.js"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 <script>
 // hamburger responsive fix
 (function(){

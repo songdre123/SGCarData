@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare Singapore COE premiums, car registrations and car costs over time.">
+  <title>Market Correlations — SG Car Data</title>
+  <link rel="stylesheet" href="styles.css?v=6">
+</head>
+<body class="correlations-page">
+<header class="topbar">
+  <button class="hamburger" aria-label="Menu" aria-expanded="false">☰</button>
+  <div class="brand">
+    <h1>Market Correlations</h1>
+    <p class="sub">Compare COE premiums, registrations and car costs over time</p>
+  </div>
+  <nav class="header-nav">
+    <button class="menu-close" aria-label="Close">✕</button>
+    <a class="nav-link" href="index.html">Registrations Tracker</a>
+    <a class="nav-link" href="cost.html">Cost Tracker</a>
+    <a class="nav-link" href="explorer.html?t=pop">Population</a>
+    <a class="nav-link" href="explorer.html?t=trf">Transfers</a>
+    <a class="nav-link" href="commercial.html">Commercial vehicles</a>
+    <a class="nav-link" href="coe.html">COE</a>
+    <a class="nav-link active" href="correlations.html">Correlations</a>
+    <a class="nav-link" href="blog.html">Blog</a>
+  </nav>
+</header>
+<main>
+  <section class="panel">
+    <div class="panel-head"><h2>Timeline and filters</h2><button class="btn ghost" id="exportCorrelations" type="button">Export Excel</button></div>
+    <div class="filters">
+      <label>From <select id="fromMonth" aria-label="Start month"></select></label>
+      <label>To <select id="toMonth" aria-label="End month"></select></label>
+      <label>Scale <select id="scale">
+        <option value="index" selected>Indexed (first point = 100)</option>
+        <option value="actual">Actual values</option>
+      </select></label>
+      <label>COE category <select id="coeCategory">
+        <option value="A">Cat A</option><option value="B">Cat B</option><option value="both" selected>Cat A + B average</option>
+      </select></label>
+    </div>
+    <div class="filters" style="margin-top:12px">
+      <label>Makes <select id="makes" multiple size="1" aria-label="Make filter" title="Select multiple makes with Ctrl/Cmd-click. No selection means all makes."></select></label>
+      <label>AMD / PI <select id="importers" multiple size="1" aria-label="Importer filter" title="Select one or both importer types. No selection means both."></select></label>
+      <label>Fuel type <select id="fuels" multiple size="1" aria-label="Fuel type filter" title="Select multiple fuel types. No selection means all types."></select></label>
+      <label>Body type <select id="bodies" multiple size="1" aria-label="Body type filter" title="Select multiple body types. No selection means all types."></select></label>
+      <button class="btn ghost" id="clearFilters" type="button">Clear filters</button>
+    </div>
+    <div class="filters" style="margin-top:12px">
+      <strong>Plot</strong>
+      <label><input id="showCoe" type="checkbox" checked> COE premium</label>
+      <label><input id="showRegistrations" type="checkbox" checked> Registrations</label>
+      <label><input id="showCost" type="checkbox" checked> Average car cost</label>
+      <label>Cost measure <select id="costMetric">
+        <option value="omv">OMV</option>
+        <option value="basic_ex_coe">Basic (ex COE)</option>
+        <option value="basic_with_coe">Basic (with COE)</option>
+        <option value="price_ex_coe">Price (ex COE)</option>
+        <option value="price_with_coe" selected>Price (with COE)</option>
+      </select></label>
+    </div>
+    <p class="table-note" id="filterNote">Loading timeline data…</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>COE, registrations and costs</h2></div>
+    <p class="table-note">Indexed mode compares percentage movement from each series’ first available month. It shows co-movement, not proof that one measure causes another. Actual mode uses separate axes for dollar values and registrations. Average car cost is the simple, unweighted mean of matching listed models, not transaction prices.</p>
+    <div class="chart-wrap" style="height:min(65vh,520px)"><canvas id="correlationChart"></canvas></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Policy and market landmarks</h2></div>
+    <p class="table-note">Add policy changes or other events to mark the timeline. Landmarks are saved in this browser only.</p>
+    <form id="landmarkForm" class="filters">
+      <label>Date <input type="date" id="landmarkDate" required></label>
+      <label>Landmark <input type="text" id="landmarkTitle" maxlength="100" required placeholder="e.g. VES change"></label>
+      <label>Details <input type="text" id="landmarkDetails" maxlength="240" placeholder="Optional context"></label>
+      <button class="btn" type="submit">Add landmark</button>
+    </form>
+    <p class="table-note" id="landmarkStatus" role="status"></p>
+    <div class="table-wrap">
+      <table id="landmarkTable">
+        <thead><tr><th>Date</th><th>Landmark</th><th>Details</th><th>Action</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<footer class="topbar"><p>Sources: Singapore LTA registrations, M032 car cost history and COE bidding results.</p></footer>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="correlations.js?v=2"></script>
+</body>
+</html>

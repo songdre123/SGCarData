@@ -11,7 +11,7 @@
 <meta property="og:type" content="website">
 
 <title>Car Cost Tracker — SG Car Data</title>
-<link rel="stylesheet" href="styles.css?v=4">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body class="cost-page">
 <header class="topbar">
@@ -28,6 +28,7 @@
     <a class="nav-link" href="explorer.html?t=trf">Transfers</a>
     <a class="nav-link" href="commercial.html">Commercial vehicles</a>
     <a class="nav-link" href="coe.html">COE</a>
+    <a class="nav-link" href="correlations.html">Correlations</a>
     <a class="nav-link" href="blog.html">Blog</a>
   </nav>
   <div class="header-actions">
@@ -38,6 +39,33 @@
 </header>
 
 <main>
+  <section class="panel" id="omvMovers">
+    <div class="panel-head">
+      <h2>Biggest OMV movers</h2>
+      <span class="stock-period" id="omvMoverPeriod"></span>
+    </div>
+    <div class="filters omv-mover-controls">
+      <label for="omvMoverBasis">Compare against
+        <select id="omvMoverBasis">
+          <option value="previous-month">Previous month</option>
+          <option value="window-average">Selected-window average</option>
+        </select>
+      </label>
+      <span class="table-note" id="omvMoverWindowNote"></span>
+    </div>
+    <p class="table-note" id="omvMoverNote">Largest OMV changes compared with the previous available month.</p>
+    <div class="split stock-movers">
+      <section>
+        <h3 class="stock-section-title">Top increases</h3>
+        <div id="omvGainers" class="stock-grid stock-grid-compact"></div>
+      </section>
+      <section>
+        <h3 class="stock-section-title">Top decreases</h3>
+        <div id="omvDecliners" class="stock-grid stock-grid-compact"></div>
+      </section>
+    </div>
+  </section>
+
   <details class="panel" open>
     <summary class="panel-head">
       <h2>Filter Models</h2>
@@ -94,24 +122,50 @@
     </div>
   </details>
 
-  <details class="panel" open>
-    <summary class="panel-head">
+  <section class="panel omv-panel">
+    <div class="panel-head">
       <h2>OMV Over Time</h2>
-      <div class="filters">
-        <select id="omvMake" multiple size="1" aria-label="OMV chart makes" title="Select multiple makes with Ctrl/Cmd-click. No selection shows all makes.">
-          <option value="" disabled selected>All makes</option>
-        </select>
-        <select id="omvModel" multiple size="1" aria-label="OMV chart cars" title="Select multiple cars with Ctrl/Cmd-click."></select>
-        <button class="btn ghost" id="clearOmvCars" type="button">Clear cars</button>
-        <select id="omvSuggestedGroups" multiple size="1" aria-label="Suggested similar model groups" title="Review group candidate names before adding; select multiple groups with Ctrl/Cmd-click.">
-          <option value="">Suggested model groups</option>
-        </select>
-        <button class="btn ghost" id="addOmvGroup" type="button">Add group to chart</button>
+    </div>
+    <div class="filters omv-filters">
+      <div class="omv-picker-field">
+        <span>Makes</span>
+        <details id="omvMake" class="multi-picker">
+          <summary id="omvMakeSummary">All makes</summary>
+          <div class="multi-picker-menu">
+            <input id="omvMakeSearch" type="search" placeholder="Find a make..." aria-label="Search makes">
+            <div id="omvMakeOptions" class="multi-picker-options"></div>
+          </div>
+        </details>
       </div>
-    </summary>
+      <div class="omv-picker-field">
+        <span>Cars</span>
+        <details id="omvModel" class="multi-picker">
+          <summary id="omvModelSummary">Choose cars</summary>
+          <div class="multi-picker-menu">
+            <input id="omvModelSearch" type="search" placeholder="Find a car model..." aria-label="Search car models">
+            <div id="omvModelOptions" class="multi-picker-options"></div>
+          </div>
+        </details>
+      </div>
+      <button class="btn ghost" id="clearOmvCars" type="button">Clear cars</button>
+      <div class="omv-picker-field">
+        <span>Similar model groups</span>
+        <details id="omvSuggestedGroups" class="multi-picker">
+          <summary id="omvSuggestedGroupsSummary">Choose groups to review</summary>
+          <div class="multi-picker-menu">
+            <input id="omvSuggestedGroupsSearch" type="search" placeholder="Find a suggested group..." aria-label="Search suggested model groups">
+            <div id="omvSuggestedGroupsOptions" class="multi-picker-options"></div>
+          </div>
+        </details>
+      </div>
+      <button class="btn ghost" id="addOmvGroup" type="button">Add group to chart</button>
+    </div>
     <p class="table-note" id="omvNote">Choose one or more cars, or review and add a suggested same-make model group.</p>
-    <div class="chart-wrap" id="omvChartWrap" hidden><canvas id="omvChart"></canvas></div>
-  </details>
+    <details class="omv-chart-panel" id="omvChartPanel" open>
+      <summary class="omv-chart-toggle">Chart <span>Show or hide the chart</span></summary>
+      <div class="chart-wrap" id="omvChartWrap" hidden><canvas id="omvChart"></canvas></div>
+    </details>
+  </section>
 </main>
 
 <footer class="topbar">
@@ -120,7 +174,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="cost.js?v=12"></script>
+<script src="cost.js?v=14"></script>
 <script>
 // hamburger responsive fix
 (function(){
