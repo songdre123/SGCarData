@@ -11,9 +11,9 @@
 <meta property="og:type" content="website">
 
 <title>Car Cost Tracker — SG Car Data</title>
-<link rel="stylesheet" href="styles.css?v=2">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
-<body>
+<body class="cost-page">
 <header class="topbar">
   <button class="hamburger" aria-label="Menu" onclick="document.body.classList.toggle('menu-open')">☰</button>
   <div class="brand">
@@ -32,6 +32,7 @@
   </nav>
   <div class="header-actions">
     <span class="last-update" id="lastUpdate">Loading…</span>
+    <button class="btn ghost" id="exportCost" type="button">Export Excel</button>
     <a class="btn ghost" href="data/cost_history.json" download>History</a>
   </div>
 </header>
@@ -97,11 +98,18 @@
     <summary class="panel-head">
       <h2>OMV Over Time</h2>
       <div class="filters">
-        <select id="omvMake" aria-label="OMV chart make"><option value="">Choose make</option></select>
-        <select id="omvModel" aria-label="OMV chart model" disabled><option value="">Choose model</option></select>
+        <select id="omvMake" multiple size="1" aria-label="OMV chart makes" title="Select multiple makes with Ctrl/Cmd-click. No selection shows all makes.">
+          <option value="" disabled selected>All makes</option>
+        </select>
+        <select id="omvModel" multiple size="1" aria-label="OMV chart cars" title="Select multiple cars with Ctrl/Cmd-click."></select>
+        <button class="btn ghost" id="clearOmvCars" type="button">Clear cars</button>
+        <select id="omvSuggestedGroups" multiple size="1" aria-label="Suggested similar model groups" title="Review group candidate names before adding; select multiple groups with Ctrl/Cmd-click.">
+          <option value="">Suggested model groups</option>
+        </select>
+        <button class="btn ghost" id="addOmvGroup" type="button">Add group to chart</button>
       </div>
     </summary>
-    <p class="table-note" id="omvNote">Choose a make and model to display its monthly OMV history.</p>
+    <p class="table-note" id="omvNote">Choose one or more cars, or review and add a suggested same-make model group.</p>
     <div class="chart-wrap" id="omvChartWrap" hidden><canvas id="omvChart"></canvas></div>
   </details>
 </main>
@@ -111,7 +119,8 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script src="cost.js?v=4"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="cost.js?v=12"></script>
 <script>
 // hamburger responsive fix
 (function(){

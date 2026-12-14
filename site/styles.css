@@ -454,3 +454,13 @@ tfoot td{position:sticky;bottom:0;background:var(--panel-2,var(--panel));font-we
 @media (max-width: 900px) {
   .menu-close { display: inline-block !important; }
 }
+
+@media (min-width: 901px) and (max-width: 1450px) {
+  .cost-page .topbar { flex-wrap: wrap; }
+  .cost-page .header-nav {
+    order: 3;
+    flex: 0 0 100%;
+    width: 100%;
+    justify-content: center;
+  }
+}

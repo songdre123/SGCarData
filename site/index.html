@@ -37,6 +37,7 @@
   </nav>
   <div class="header-actions">
     <span class="last-update" id="lastUpdate">Loading…</span>
+    <button class="btn ghost" id="exportRegistrations" type="button">Export Excel</button>
     <a class="btn ghost" href="data/registrations.json" download>Download data</a>
   </div>
 </header>
@@ -248,6 +249,56 @@
 
   <details class="panel" open>
     <summary class="panel-head">
+      <h2>Registrations Pivot</h2>
+      <button class="panel-toggle" type="button" aria-expanded="true" aria-label="Collapse Registrations Pivot"><span aria-hidden="true">⌄</span></button>
+    </summary>
+    <div class="panel-content">
+      <div class="filters">
+        <label>From <select id="pivotFrom" aria-label="Pivot start month"></select></label>
+        <label>To <select id="pivotTo" aria-label="Pivot end month"></select></label>
+        <label>Columns
+          <select id="pivotColumn">
+            <option value="importer">AMD / PI</option>
+            <option value="fuel">Fuel type</option>
+            <option value="body">Body type</option>
+          </select>
+        </label>
+        <label>Makes
+          <select id="pivotMakes" multiple size="1" aria-label="Brands for registration pivot" title="Select multiple makes with Ctrl/Cmd-click. No selection includes all makes.">
+            <option value="" disabled selected>All makes</option>
+          </select>
+        </label>
+        <button class="btn ghost" id="clearPivotMakes" type="button">Clear makes</button>
+        <label>Fuel
+          <select id="pivotFuels" multiple size="1" aria-label="Fuel types for registration pivot" title="Select multiple fuels with Ctrl/Cmd-click. No selection includes all fuels.">
+            <option value="" disabled selected>All fuels</option>
+          </select>
+        </label>
+        <label>Importer
+          <select id="pivotImporters" multiple size="1" aria-label="Importers for registration pivot" title="Select AMD, PI, or both. No selection includes both.">
+            <option value="" disabled selected>AMD &amp; PI</option>
+            <option value="AMD">AMD</option>
+            <option value="PI">PI</option>
+          </select>
+        </label>
+        <label>Body
+          <select id="pivotBodies" multiple size="1" aria-label="Body types for registration pivot" title="Select multiple body types with Ctrl/Cmd-click. No selection includes all body types.">
+            <option value="" disabled selected>All bodies</option>
+          </select>
+        </label>
+      </div>
+      <p class="table-note" id="pivotNote"></p>
+      <div class="table-wrap">
+        <table id="registrationPivot">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+
+  <details class="panel" open>
+    <summary class="panel-head">
       <h2>Registrations Table</h2>
       <button class="panel-toggle" type="button" aria-expanded="true" aria-label="Collapse Registrations Table"><span aria-hidden="true">⌄</span></button>
     </summary>
@@ -307,8 +358,9 @@
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="ui.js"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=23"></script>
 <script>
 // hamburger responsive fix
 (function(){

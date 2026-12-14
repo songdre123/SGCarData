@@ -7,6 +7,7 @@ let COSTS = [];
 let HISTORY = null;
 let costChart = null;
 let omvChart = null;
+let OMV_MODEL_GROUPS = new Map();
 
 async function load() {
   HISTORY = await (await fetch("data/cost_history.json")).json();
@@ -18,6 +19,7 @@ async function load() {
   initOmvFilters();
   refreshCostChartCarOptions();
   initFilters();
+  $("exportCost").addEventListener("click", exportCostWorkbook);
   refreshModels();
   render();
 }
@@ -320,27 +322,127 @@ function initOmvFilters() {
   const makes = [...new Set((HISTORY?.models || []).map((model) => model.make))].sort();
   makes.forEach((make) => $("omvMake").add(new Option(make, make)));
   $("omvMake").addEventListener("change", () => {
+    const hasSelection = [...$("omvMake").selectedOptions].some((option) => option.value);
+    const placeholder = [...$("omvMake").options].find((option) => !option.value);
+    if (placeholder) placeholder.selected = !hasSelection;
     refreshOmvModels();
+    refreshOmvSuggestedGroups();
     renderOmvChart();
   });
-  $("omvModel").addEventListener("change", renderOmvChart);
+  $("omvModel").addEventListener("change", () => {
+    const hasSelection = [...$("omvModel").selectedOptions].some((option) => option.value);
+    const placeholder = [...$("omvModel").options].find((option) => !option.value);
+    if (placeholder) placeholder.selected = !hasSelection;
+    renderOmvChart();
+  });
+  $("clearOmvCars").addEventListener("click", () => {
+    OMV_MODEL_GROUPS.clear();
+    [...$("omvModel").options].forEach((option) => {
+      option.selected = !option.value;
+    });
+    [...$("omvSuggestedGroups").options].forEach((option) => {
+      option.selected = false;
+    });
+    renderOmvChart();
+  });
+  $("addOmvGroup").addEventListener("click", addSelectedOmvGroups);
+  refreshOmvModels();
+  refreshOmvSuggestedGroups();
 }
 
 function refreshOmvModels() {
-  const make = $("omvMake").value;
   const select = $("omvModel");
-  select.innerHTML = '<option value="">Choose model</option>';
+  const selectedIds = new Set([...select.selectedOptions].map((option) => option.value).filter(Boolean));
+  const selectedMakes = new Set([...$("omvMake").selectedOptions].map((option) => option.value).filter(Boolean));
   const models = (HISTORY?.models || [])
-    .filter((model) => model.make === make && Object.values(model.s || {}).some((values) => values[0] != null))
-    .sort((a, b) => a.model.localeCompare(b.model) || a.id.localeCompare(b.id));
-  models.forEach((model) => {
+    .filter((model) => Object.values(model.s || {}).some((values) => values[0] != null))
+    .filter((model) => !selectedMakes.size || selectedMakes.has(model.make))
+    .sort((a, b) => a.make.localeCompare(b.make) || a.model.localeCompare(b.model) || a.id.localeCompare(b.id));
+  select.innerHTML = '<option value="" disabled>Select cars</option>';
+  let currentMake = "";
+  let group = null;
+  for (const model of models) {
+    if (model.make !== currentMake) {
+      currentMake = model.make;
+      group = document.createElement("optgroup");
+      group.label = currentMake;
+      select.appendChild(group);
+    }
     const details = [model.fuel, model.cat ? `Cat ${model.cat}` : ""].filter(Boolean).join(", ");
-    select.add(new Option(details ? `${model.model} (${details})` : model.model, model.id));
-  });
+    const label = `${model.model}${details ? ` (${details})` : ""}`;
+    const option = new Option(label, model.id);
+    option.selected = selectedIds.has(model.id);
+    group.appendChild(option);
+  }
+  if (!selectedIds.size) select.options[0].selected = true;
   select.disabled = !models.length;
-  select.value = "";
-  if (!make) $("omvNote").textContent = "Choose a make and model to display its monthly OMV history.";
-  else if (!models.length) $("omvNote").textContent = "No models with OMV history are available for this make.";
+  if (!models.length) $("omvNote").textContent = "No models with OMV history are available for the selected makes.";
+}
+
+function getOmvModelFamily(model) {
+  const family = model.model
+    .toUpperCase()
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\b\d+(?:\.\d+)?\s*(?:CC|KW|TFSI|TSI|TDI|MHEV|PHEV|BEV)\b/g, " ")
+    .replace(/\b\d+(?:\.\d+)?T\b/g, " ")
+    .replace(/\b(?:KW|CC|TFSI|TSI|TDI|D|T|I|E|EV|HYBRID|MHEV|PHEV|BEV|SDN|SUV)\b/g, " ")
+    .replace(/[^A-Z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
+  return family || model.model.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+}
+
+function getOmvSuggestedGroups() {
+  const selectedMakes = new Set([...$("omvMake").selectedOptions].map((option) => option.value).filter(Boolean));
+  const groups = new Map();
+  for (const model of HISTORY.models) {
+    if (!Object.values(model.s || {}).some((values) => values[0] != null)) continue;
+    if (selectedMakes.size && !selectedMakes.has(model.make)) continue;
+    const family = getOmvModelFamily(model);
+    const key = `${model.make}|${family}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(model);
+  }
+  return [...groups.entries()]
+    .filter(([, models]) => models.length > 1)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, models]) => ({ key, models }));
+}
+
+function refreshOmvSuggestedGroups() {
+  const select = $("omvSuggestedGroups");
+  select.innerHTML = '<option value="">Suggested model groups (same make)</option>';
+  for (const group of getOmvSuggestedGroups()) {
+    const names = group.models.map((model) => model.model);
+    const summary = names.length > 3 ? `${names.slice(0, 3).join(" / ")} +${names.length - 3} more` : names.join(" / ");
+    const option = new Option(`${group.models[0].make}: ${summary}`, group.key);
+    option.title = `Review candidates: ${names.join("; ")}`;
+    select.add(option);
+  }
+}
+
+function addSelectedOmvGroups() {
+  const groups = getOmvSuggestedGroups();
+  const selectedGroups = new Set([...$("omvSuggestedGroups").selectedOptions].map((option) => option.value).filter(Boolean));
+  if (!selectedGroups.size) {
+    $("omvNote").textContent = "Choose one or more suggested groups first; candidate model names are available in each option's details.";
+    return;
+  }
+  const chosenGroups = groups.filter((group) => selectedGroups.has(group.key));
+  const ids = new Set(chosenGroups.flatMap((group) => group.models.map((model) => model.id)));
+  chosenGroups.forEach((group) => {
+    OMV_MODEL_GROUPS.set(group.key, {
+      label: `${group.models[0].make} ${group.models[0].model.replace(/\s+/g, " ").trim()} family`,
+      ids: group.models.map((model) => model.id),
+    });
+  });
+  [...$("omvModel").options].forEach((option) => {
+    if (ids.has(option.value)) option.selected = true;
+  });
+  const placeholder = [...$("omvModel").options].find((option) => !option.value);
+  if (placeholder) placeholder.selected = false;
+  [...$("omvSuggestedGroups").options].forEach((option) => { option.selected = false; });
+  renderOmvChart();
 }
 
 function renderOmvChart() {
@@ -350,34 +452,84 @@ function renderOmvChart() {
     omvChart.destroy();
     omvChart = null;
   }
-  const selected = HISTORY.models.find((model) => model.id === $("omvModel").value);
-  if (!selected) {
+  const selectedIds = new Set([...$("omvModel").selectedOptions].map((option) => option.value).filter(Boolean));
+  const selectedModels = HISTORY.models.filter((model) => selectedIds.has(model.id));
+  if (!selectedModels.length) {
     $("omvChartWrap").hidden = true;
+    $("omvNote").textContent = "Choose one or more cars to display monthly OMV history.";
     return;
   }
   const monthKeys = HISTORY.months || [];
-  $("omvNote").textContent = `Monthly OMV history for ${selected.make} ${selected.model}.`;
   $("omvChartWrap").hidden = false;
-  const palette = "#3ddbb0";
+  const colors = ["#3ddbb0", "#f2b84b", "#5aa9ff", "#ff6b5e", "#b28cff", "#7ee081", "#ff9f5a", "#4fd1e8"];
+  const modelColors = new Map(HISTORY.models.map((model, index) => [model.id, colors[index % colors.length]]));
+  const groupedIds = new Set();
+  const datasets = [];
+  for (const [key, group] of OMV_MODEL_GROUPS) {
+    if (!group.ids.every((id) => selectedIds.has(id))) continue;
+    const models = group.ids
+      .map((id) => HISTORY.models.find((model) => model.id === id))
+      .filter(Boolean);
+    if (models.length < 2) continue;
+    models.forEach((model) => groupedIds.add(model.id));
+    const sourceByMonth = monthKeys.map((month) =>
+      models.find((model) => model.s[month]?.[0] != null) || null,
+    );
+    datasets.push({
+      label: group.label || key,
+      data: sourceByMonth.map((model, index) => model?.s[monthKeys[index]]?.[0] ?? null),
+      borderColor: colors[0],
+      backgroundColor: colors[0],
+      borderWidth: 2,
+      pointRadius: 3,
+      pointBackgroundColor: sourceByMonth.map((model) => model ? modelColors.get(model.id) : colors[0]),
+      pointBorderColor: sourceByMonth.map((model) => model ? modelColors.get(model.id) : colors[0]),
+      segment: {
+        borderColor: (context) => {
+          const source = sourceByMonth[context.p1DataIndex] || sourceByMonth[context.p0DataIndex];
+          return source ? modelColors.get(source.id) : colors[0];
+        },
+      },
+      spanGaps: true,
+      omvSourceLabels: sourceByMonth.map((model) => model ? `${model.make} ${model.model}` : null),
+    });
+  }
+  const individualModels = selectedModels.filter((model) => !groupedIds.has(model.id));
+  individualModels.forEach((model) => {
+    const color = modelColors.get(model.id);
+    datasets.push({
+      label: `${model.make} ${model.model}`,
+      data: monthKeys.map((month) => model.s[month]?.[0] ?? null),
+      borderColor: color,
+      backgroundColor: color,
+      borderWidth: 2,
+      pointRadius: 2,
+      spanGaps: true,
+    });
+  });
+  $("omvNote").textContent = `${datasets.length} line series shown; grouped-model line segments change color to identify the variant supplying each point.`;
   omvChart = new Chart(canvas, {
     type: "line",
     data: {
       labels: monthKeys,
-      datasets: [{
-        label: "OMV",
-        data: monthKeys.map((month) => selected.s[month]?.[0] ?? null),
-        borderColor: palette,
-        backgroundColor: palette,
-        borderWidth: 2,
-        pointRadius: 2,
-        spanGaps: true,
-      }],
+      datasets,
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
       interaction: { mode: "nearest", intersect: false },
-      plugins: { legend: { display: false } },
+      plugins: {
+        legend: { display: true, position: "bottom", labels: { color: "#9aa3bd" } },
+        tooltip: {
+          callbacks: {
+            afterLabel(context) {
+              return context.dataset.omvSourceLabels?.[context.dataIndex]
+                ? `Model: ${context.dataset.omvSourceLabels[context.dataIndex]}`
+                : "";
+            },
+          },
+        },
+      },
       scales: {
         x: { ticks: { color: "#9aa3bd", maxRotation: 45 } },
         y: {
@@ -411,6 +563,42 @@ function chartOpts() {
       y: { ticks: { color: "#9aa3bd", callback: (v) => "$" + (v / 1000) + "k" }, grid: { color: "#2c3557" } },
     },
   };
+}
+
+function exportCostWorkbook() {
+  if (!window.XLSX) {
+    alert("Excel export is unavailable because the spreadsheet library did not load. Check your internet connection and reload.");
+    return;
+  }
+  const workbook = XLSX.utils.book_new();
+  const addSheet = (name, rows) => {
+    if (rows.length) XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), name);
+  };
+  const costRows = filtered();
+  const fields = [
+    ["Make", "make"], ["Model", "model"], ["Fuel", "fuel"], ["COE category", "coe_cat"],
+    ["CC", "cc"], ["KW", "kw"], ["OMV", "omv"], ["ARF", "arf"],
+    ["GST / Excise", "gst_excise"], ["VES", "ves"], ["EEAI", "eeai"],
+    ["Registration fee", "regn_fee"], ["COE", "coe"], ["Basic ex COE", "basic_ex_coe"],
+    ["Basic with COE", "basic_with_coe"], ["Price ex COE", "price_ex_coe"],
+    ["Price with COE", "price_with_coe"], ["Diff with COE", "diff_with_coe"],
+  ];
+  addSheet("Cost Breakdown", [
+    fields.map(([label]) => label),
+    ...costRows.map((row) => fields.map(([, field]) => row[field] ?? "")),
+  ]);
+  const addChart = (chartId, sheetName) => {
+    const chart = Chart.getChart(chartId);
+    if (!chart) return;
+    const rows = [["Series", ...(chart.data.labels || [])]];
+    chart.data.datasets.forEach((dataset, index) => {
+      rows.push([dataset.label || `Series ${index + 1}`, ...(dataset.data || [])]);
+    });
+    addSheet(sheetName, rows);
+  };
+  addChart("costChart", "Cost Overview");
+  addChart("omvChart", "OMV Over Time");
+  XLSX.writeFile(workbook, "SGCarData-costs.xlsx");
 }
 
 load();

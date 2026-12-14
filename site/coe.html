@@ -1,9 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SG Car Data: COE prices and quotas</title><link rel="stylesheet" href="styles.css"></head>
+<title>SG Car Data: COE prices and quotas</title><link rel="stylesheet" href="styles.css?v=4"></head>
 <body>
-<header class="topbar"><div class="brand"><h1>SG Car Data Dashboard</h1><p class="sub">Singapore LTA car registrations, costs, population, transfers and COE</p></div>
-<nav class="header-nav"><a class="nav-link" href="index.html">Registrations Tracker</a><a class="nav-link" href="cost.html">Cost Tracker</a><a class="nav-link" href="explorer.html?t=pop">Population</a><a class="nav-link" href="explorer.html?t=trf">Transfers</a><a class="nav-link" href="commercial.html">Commercial vehicles</a><a class="nav-link active" href="coe.html">COE</a><a class="nav-link" href="blog.html">Blog</a></nav></header>
+<header class="topbar">
+<button class="hamburger" aria-label="Menu" aria-expanded="false">☰</button>
+<div class="brand"><h1>SG Car Data Dashboard</h1><p class="sub">Singapore LTA car registrations, costs, population, transfers and COE</p></div>
+<nav class="header-nav">
+<button class="menu-close" aria-label="Close">✕</button>
+<a class="nav-link" href="index.html">Registrations Tracker</a><a class="nav-link" href="cost.html">Cost Tracker</a><a class="nav-link" href="explorer.html?t=pop">Population</a><a class="nav-link" href="explorer.html?t=trf">Transfers</a><a class="nav-link" href="commercial.html">Commercial vehicles</a><a class="nav-link active" href="coe.html">COE</a><a class="nav-link" href="blog.html">Blog</a></nav></header>
 <main>
 <section class="panel"><div class="panel-head"><h2 id="latest">COE bidding results</h2></div><p class="table-note" id="note"></p><div id="cards" class="coe-cards"></div></section>
 <section class="panel"><div class="panel-head"><h2>Premium over time</h2>
@@ -18,4 +22,28 @@
 </main>
 <footer class="topbar"><p>Source: Land Transport Authority (LTA), results of COE bidding exercises. Premium is the quota premium (the lowest successful bid).</p></footer>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script><script src="ui.js"></script><script src="coe.js"></script>
+<script>
+(() => {
+  const menu = document.querySelector(".header-nav");
+  const toggle = (open) => {
+    document.body.classList.toggle("menu-open", open);
+    menu.style.display = open ? "flex" : "none";
+    document.querySelector(".hamburger").setAttribute("aria-expanded", String(open));
+  };
+  document.querySelector(".hamburger").addEventListener("click", () => toggle(true));
+  document.querySelector(".menu-close").addEventListener("click", () => toggle(false));
+  menu.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => toggle(false)));
+  const update = () => {
+    if (window.innerWidth > 900) {
+      menu.style.display = "flex";
+      document.body.classList.remove("menu-open");
+      document.querySelector(".hamburger").setAttribute("aria-expanded", "false");
+    } else if (!document.body.classList.contains("menu-open")) {
+      menu.style.display = "none";
+    }
+  };
+  window.addEventListener("resize", update);
+  update();
+})();
+</script>
 </body></html>

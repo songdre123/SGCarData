@@ -23,6 +23,8 @@ async function load() {
   initScope();
   initFilters();
   initRegistrationTrendFilters();
+  initRegistrationPivot();
+  $("exportRegistrations").addEventListener("click", exportRegistrationsWorkbook);
   render();
 }
 function getCurrentYear() {
@@ -333,12 +335,196 @@ function render() {
   renderMonthlyBar();
   renderRegistrationTrend();
   renderMarketShareChart();
+  renderRegistrationPivot();
   renderFuelChart();
   renderBodyChart();
   renderMakeChart();
   renderDistributorTable();
   renderTable();
   renderOverview();
+}
+
+function initRegistrationPivot() {
+  const from = $("pivotFrom");
+  const to = $("pivotTo");
+  MONTHS.forEach((month) => {
+    from.add(new Option(month, month));
+    to.add(new Option(month, month));
+  });
+  from.value = MONTHS[0] || "";
+  to.value = LATEST;
+  [...new Set(ALL.map((row) => row.make).filter(Boolean))]
+    .sort()
+    .forEach((make) => $("pivotMakes").add(new Option(make, make)));
+  [...new Set(ALL.map((row) => row.fuel).filter(Boolean))]
+    .sort()
+    .forEach((fuel) => $("pivotFuels").add(new Option(fuel, fuel)));
+  const bodyNames = { CPE: "Coupe", HB: "Hatchback", MPV: "MPV", SDN: "Sedan", STW: "Station Wagon", SUV: "SUV" };
+  [...new Set(ALL.map((row) => row.body).filter(Boolean))]
+    .sort()
+    .forEach((body) => $("pivotBodies").add(new Option(bodyNames[body] || body, body)));
+  ["pivotMakes", "pivotFuels", "pivotImporters", "pivotBodies"].forEach((id) => {
+    addMultiFilterListener(id, renderRegistrationPivot);
+  });
+  $("pivotColumn").addEventListener("change", renderRegistrationPivot);
+  $("clearPivotMakes").addEventListener("click", () => {
+    resetMultiFilter("pivotMakes");
+    renderRegistrationPivot();
+  });
+  from.addEventListener("change", () => {
+    if (from.value > to.value) to.value = from.value;
+    renderRegistrationPivot();
+  });
+  to.addEventListener("change", () => {
+    if (to.value < from.value) from.value = to.value;
+    renderRegistrationPivot();
+  });
+}
+
+function getRegistrationPivotRows() {
+  const column = $("pivotColumn").value;
+  const dimensionLabels = { importer: "Importer", fuel: "Fuel type", body: "Body type" };
+  const start = $("pivotFrom").value;
+  const end = $("pivotTo").value;
+  const selectedMakes = selectedFilterValues("pivotMakes");
+  const selectedFuels = selectedFilterValues("pivotFuels");
+  const selectedImporters = selectedFilterValues("pivotImporters");
+  const selectedBodies = selectedFilterValues("pivotBodies");
+  const rows = ALL.filter((row) =>
+    row.m >= start &&
+    row.m <= end &&
+    (!selectedMakes.size || selectedMakes.has(row.make)) &&
+    (!selectedFuels.size || selectedFuels.has(row.fuel)) &&
+    (!selectedImporters.size || selectedImporters.has(row.importer)) &&
+    (!selectedBodies.size || selectedBodies.has(row.body)),
+  );
+  const columns = [...new Set(rows.map((row) => row[column] || "Other"))].sort();
+  const makes = [...new Set(rows.map((row) => row.make))].sort();
+  const totals = new Map(makes.map((make) => [make, new Map(columns.map((value) => [value, 0]))]));
+  rows.forEach((row) => {
+    const value = row[column] || "Other";
+    const makeTotals = totals.get(row.make);
+    makeTotals.set(value, makeTotals.get(value) + (row.u || 0));
+  });
+  const result = [["Make", ...columns, "Total"]];
+  for (const make of makes) {
+    const makeTotals = totals.get(make);
+    const values = columns.map((value) => makeTotals.get(value));
+    result.push([make, ...values, values.reduce((sum, units) => sum + units, 0)]);
+  }
+  const columnTotals = columns.map((value) =>
+    makes.reduce((sum, make) => sum + totals.get(make).get(value), 0),
+  );
+  result.push(["Total", ...columnTotals, columnTotals.reduce((sum, units) => sum + units, 0)]);
+  return {
+    rows: result,
+    count: rows.length,
+    dimension: dimensionLabels[column],
+    start,
+    end,
+    filters: {
+      makes: selectedMakes.size,
+      fuels: selectedFuels.size,
+      importers: selectedImporters.size,
+      bodies: selectedBodies.size,
+    },
+  };
+}
+
+function renderRegistrationPivot() {
+  const pivot = getRegistrationPivotRows();
+  const table = $("registrationPivot");
+  if (!table) return;
+  table.tHead.innerHTML = `<tr>${pivot.rows[0].map((cell) => `<th>${cell}</th>`).join("")}</tr>`;
+  table.tBodies[0].innerHTML = pivot.rows.slice(1).map((row, index) =>
+    `<tr>${row.map((cell, cellIndex) =>
+      cellIndex === 0 && index < pivot.rows.length - 2 ? `<td>${cell}</td>` : `<td>${fmt(cell)}</td>`
+    ).join("")}</tr>`
+  ).join("");
+  const activeFilters = [
+    pivot.filters.makes && `${pivot.filters.makes} make(s)`,
+    pivot.filters.fuels && `${pivot.filters.fuels} fuel(s)`,
+    pivot.filters.importers && `${pivot.filters.importers} importer(s)`,
+    pivot.filters.bodies && `${pivot.filters.bodies} body type(s)`,
+  ].filter(Boolean);
+  $("pivotNote").textContent = `Sum of registrations by make and ${pivot.dimension}, ${pivot.start} to ${pivot.end}; ${fmt(pivot.count)} source records.${activeFilters.length ? ` Filters: ${activeFilters.join(", ")}.` : ""}`;
+}
+
+function getFilteredRegistrationTableRows() {
+  const makes = selectedFilterValues("tableMake");
+  const bodies = selectedFilterValues("tableBody");
+  const fuels = selectedFilterValues("tableFuel");
+  const query = $("tableSearch").value.trim().toLowerCase();
+  const year = $("tableYear").value;
+  const month = $("tableMonth").value;
+  const importer = $("tableImporter").value;
+  const tier = $("tableTier").value;
+  return scopeRows().filter((row) =>
+    (year === "__all__" || row.m.startsWith(year)) &&
+    (month === "__all__" || row.m === month) &&
+    (!makes.size || makes.has(row.make)) &&
+    (importer === "__all__" || row.importer === importer) &&
+    (tier === "__other__" ? !row.tier : tier === "__all__" || row.tier === tier) &&
+    (!bodies.size || bodies.has(row.body)) &&
+    (!fuels.size || fuels.has(row.fuel)) &&
+    (!query || `${row.make} ${row.fuel} ${row.body} ${row.distributor}`.toLowerCase().includes(query))
+  );
+}
+
+function chartToWorksheetRows(chartId) {
+  const chart = Chart.getChart(chartId);
+  if (!chart) return null;
+  const labels = chart.data.labels || [];
+  const rows = [["Series", ...labels]];
+  chart.data.datasets.forEach((dataset, index) => {
+    rows.push([dataset.label || `Series ${index + 1}`, ...(dataset.data || [])]);
+  });
+  return rows;
+}
+
+function tableToWorksheetRows(tableId) {
+  const table = $(tableId);
+  if (!table) return [];
+  if (table._rows && table._cols) {
+    const headers = [...table.tHead.rows[0].cells].map((cell) => cell.innerText.trim());
+    return [
+      headers,
+      ...table._rows.map((row, index) => table._cols.map((column) => column.get(row, index))),
+    ];
+  }
+  return [...table.querySelectorAll("tr")].map((row) =>
+    [...row.cells].map((cell) => cell.innerText.trim()),
+  );
+}
+
+function exportRegistrationsWorkbook() {
+  if (!window.XLSX) {
+    alert("Excel export is unavailable because the spreadsheet library did not load. Check your internet connection and reload.");
+    return;
+  }
+  const workbook = XLSX.utils.book_new();
+  const addSheet = (name, rows) => {
+    if (!rows?.length) return;
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), name);
+  };
+  const filteredRows = getFilteredRegistrationTableRows();
+  addSheet("Registrations", [
+    ["Month", "Make", "Importer", "Fuel", "Body", "Units", "Country", "Tier", "Distributor"],
+    ...filteredRows.map((row) => [row.m, row.make, row.importer, row.fuel, row.body, row.u, row.country, row.tier, row.distributor]),
+  ]);
+  const pivot = getRegistrationPivotRows();
+  addSheet("Make Pivot", pivot.rows);
+  [
+    ["Monthly Chart", "monthlyChart"],
+    ["Trend Chart", "registrationTrendChart"],
+    ["Market Share", "marketShareChart"],
+    ["Fuel Mix", "fuelChart"],
+    ["Body Types", "bodyChart"],
+    ["Top Makes", "makeChart"],
+  ].forEach(([name, id]) => addSheet(name, chartToWorksheetRows(id)));
+  addSheet("Make Overview", tableToWorksheetRows("overviewTable"));
+  addSheet("Distributor Rankings", tableToWorksheetRows("distributorTable"));
+  XLSX.writeFile(workbook, "SGCarData-registrations.xlsx");
 }
 
 function initRegistrationTrendFilters() {

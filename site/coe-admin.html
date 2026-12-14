@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update COE data — SG Car Data</title>
+<link rel="stylesheet" href="styles.css?v=4">
+</head>
+<body>
+<header class="topbar">
+  <button class="hamburger" aria-label="Menu" aria-expanded="false">☰</button>
+  <div class="brand">
+    <h1>Update COE data</h1>
+    <p class="sub">Validate an LTA bidding results CSV and prepare the updated COE data file</p>
+  </div>
+  <nav class="header-nav">
+    <button class="menu-close" aria-label="Close">✕</button>
+    <a class="nav-link" href="index.html">Registrations Tracker</a>
+    <a class="nav-link" href="cost.html">Cost Tracker</a>
+    <a class="nav-link" href="coe.html">COE dashboard</a>
+  </nav>
+</header>
+<main>
+  <section class="panel">
+    <div class="panel-head"><h2>Import official LTA results</h2></div>
+    <p class="table-note">Edit the official LTA “Results of COE Bidding Exercise” CSV in your spreadsheet editor, then choose it here. The page validates and merges it with existing exercises; existing exercises with changed values are updated. The CSV is processed locally in your browser and is not sent to a server.</p>
+    <div class="filters">
+      <label>COE results CSV <input id="coeCsv" type="file" accept=".csv,text/csv"></label>
+      <button class="btn" id="validateCsv" type="button">Validate and preview</button>
+      <button class="btn ghost" id="downloadCoe" type="button" disabled>Download updated COE data</button>
+    </div>
+    <p class="table-note" id="coeAdminStatus" role="status" aria-live="polite">Load the current data and choose a CSV to begin.</p>
+    <div class="table-wrap">
+      <table id="coePreview">
+        <thead><tr><th>Announcement date</th><th>Exercise</th><th>Category</th><th>Quota</th><th>Premium</th><th>Bids received</th><th>Successful bids</th><th>Status</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Apply the update</h2></div>
+    <ol>
+      <li>Edit and save the official results CSV on your computer.</li>
+      <li>Upload it above, validate the rows, and review the preview.</li>
+      <li>Download the merged <code>coe.json</code>.</li>
+      <li>Replace <code>site/data/coe.json</code> with the downloaded file and commit/deploy the change.</li>
+    </ol>
+    <p class="table-note">This dashboard is a static website and cannot publish changes directly to the repository or server. Replace <code>site/data/coe.json</code> with the downloaded file, then commit and deploy it. No CSV data is uploaded to a server by this page.</p>
+  </section>
+</main>
+<script src="coe-admin.js?v=2"></script>
+<script>
+(() => {
+  const menu = document.querySelector(".header-nav");
+  const hamburger = document.querySelector(".hamburger");
+  const toggle = (open) => {
+    document.body.classList.toggle("menu-open", open);
+    menu.style.display = open ? "flex" : "none";
+    hamburger.setAttribute("aria-expanded", String(open));
+  };
+  hamburger.addEventListener("click", () => toggle(true));
+  document.querySelector(".menu-close").addEventListener("click", () => toggle(false));
+  menu.querySelectorAll("a").forEach((link) => link.addEventListener("click", () => toggle(false)));
+  const update = () => {
+    if (window.innerWidth > 900) {
+      menu.style.display = "flex";
+      document.body.classList.remove("menu-open");
+      hamburger.setAttribute("aria-expanded", "false");
+    } else if (!document.body.classList.contains("menu-open")) {
+      menu.style.display = "none";
+    }
+  };
+  window.addEventListener("resize", update);
+  update();
+})();
+</script>
+</body>
+</html>
