@@ -104,6 +104,7 @@ function initFilters() {
     renderOmvMovers();
   });
   $("omvMoverBasis").addEventListener("change", renderOmvMovers);
+  $("omvMoverLimit").addEventListener("change", renderOmvMovers);
 }
 
 function filtered() {
@@ -174,6 +175,7 @@ function renderOmvMovers() {
   const decliners = $("omvDecliners");
   if (!gainers || !decliners || !HISTORY) return;
   const { currentMonth, previousMonth, basis, baselineLabel, comparisonMonths, changes } = getOmvChanges();
+  const moverLimit = Number($("omvMoverLimit").value);
   const windowNote = $("omvMoverWindowNote");
   windowNote.hidden = basis !== "window-average";
   if (basis === "window-average") {
@@ -190,7 +192,7 @@ function renderOmvMovers() {
       : "There is no earlier cost snapshot to compare with this month.";
     return;
   }
-  $("omvMoverNote").textContent = `Top five OMV increases and decreases vs ${baselineLabel}. The dollar and percent deltas are ${basis === "window-average" ? "current OMV minus the average OMV in the selected window" : "current OMV minus the previous month's OMV"}. Listed models are matched by model identity; current Cost Tracker filters apply.`;
+  $("omvMoverNote").textContent = `Top ${moverLimit} OMV increases and decreases vs ${baselineLabel}. The dollar and percent deltas are ${basis === "window-average" ? "current OMV minus the average OMV in the selected window" : "current OMV minus the previous month's OMV"}. Listed models are matched by model identity; current Cost Tracker filters apply.`;
   const renderSide = (container, movers) => {
     if (!movers.length) {
       const empty = document.createElement("p");
@@ -234,8 +236,8 @@ function renderOmvMovers() {
       container.appendChild(card);
     });
   };
-  renderSide(gainers, changes.filter((item) => item.change > 0).slice(0, 5));
-  renderSide(decliners, changes.filter((item) => item.change < 0).slice(-5).reverse());
+  renderSide(gainers, changes.filter((item) => item.change > 0).slice(0, moverLimit));
+  renderSide(decliners, changes.filter((item) => item.change < 0).slice(-moverLimit).reverse());
 }
 
 function renderKPIs(rows) {

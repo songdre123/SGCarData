@@ -11,7 +11,7 @@
 <meta property="og:type" content="website">
 
 <title>Car Cost Tracker — SG Car Data</title>
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body class="cost-page">
 <header class="topbar">
@@ -49,6 +49,14 @@
         <select id="omvMoverBasis">
           <option value="previous-month">Previous month</option>
           <option value="window-average">Selected-window average</option>
+        </select>
+      </label>
+      <label for="omvMoverLimit">Show
+        <select id="omvMoverLimit">
+          <option value="5">Top 5</option>
+          <option value="10">Top 10</option>
+          <option value="15">Top 15</option>
+          <option value="20">Top 20</option>
         </select>
       </label>
       <span class="table-note" id="omvMoverWindowNote"></span>
@@ -174,7 +182,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="cost.js?v=14"></script>
+<script src="ui.js?v=2"></script>
+<script src="cost.js?v=15"></script>
 <script>
 // hamburger responsive fix
 (function(){

@@ -7,6 +7,7 @@ let MONTHS = [];
 let LATEST = "";
 let SCOPE = { year: "__all__", month: "__all__" };
 let OVERVIEW_SORT = { key: "u", direction: "desc" };
+const TABLE_PERIOD_DEFAULTS = new Map();
 let BMW_SIME_SHARE = 60;
 let monthlyChart = null;
 let fuelChart = null;
@@ -15,6 +16,7 @@ let makeChart = null;
 let registrationTrendChart = null;
 let marketShareChart = null;
 let windowYtdChart = null;
+let windowYtdShareChart = null;
 
 async function load() {
   const meta = await (await fetch("data/meta.json")).json();
@@ -22,6 +24,7 @@ async function load() {
   LATEST = meta.latest;
   ALL = await (await fetch("data/registrations.json")).json();
   initScope();
+  initTableTimeframes();
   initFilters();
   initRegistrationTrendFilters();
   initRegistrationPivot();
@@ -125,23 +128,54 @@ function initScope() {
   y.addEventListener("change", () => {
     SCOPE.year = y.value;
     refreshMonthOptions();
-    $("ovYearFilter").hidden = y.value !== "__all__";
     render();
   });
-  $("ovYearFilter").hidden = y.value !== "__all__";
   refreshMonthOptions();
   $("scopeMonth").addEventListener("change", () => { SCOPE.month = $("scopeMonth").value; render(); });
 }
 
+function getDefaultTablePeriod() {
+  const year = $("scopeYear").value;
+  const month = $("scopeMonth").value;
+  if (month !== "__all__") return { from: month, to: month };
+  const scopedMonths = MONTHS.filter((value) =>
+    year === "__all__" || value.startsWith(`${year}-`),
+  );
+  return { from: scopedMonths[0] || MONTHS[0], to: scopedMonths.at(-1) || LATEST };
+}
 
-function refreshTableMonthOptions() {
-  const year = $("tableYear") ? $("tableYear").value : "__all__";
-  const m = $("tableMonth");
-  if (!m) return;
-  const keep = m.value;
-  m.innerHTML = '<option value="__all__">All months</option>';
-  MONTHS.filter((x)=>year==="__all__"||x.slice(0,4)===year).forEach((x)=>m.add(new Option(x,x)));
-  m.value = keep && [...m.options].some((o)=>o.value===keep)?keep:"__all__";
+function initTableTimeframes() {
+  const defaults = getDefaultTablePeriod();
+  [
+    ["overviewFrom", "overviewTo", renderOverview],
+    ["distributorFrom", "distributorTo", renderDistributorTable],
+    ["tableFrom", "tableTo", renderTable],
+  ].forEach(([fromId, toId, renderTableForPeriod]) => {
+    const from = $(fromId);
+    const to = $(toId);
+    MONTHS.forEach((month) => {
+      from.add(new Option(month, month));
+      to.add(new Option(month, month));
+    });
+    from.value = defaults.from;
+    to.value = defaults.to;
+    TABLE_PERIOD_DEFAULTS.set(fromId, defaults.from);
+    TABLE_PERIOD_DEFAULTS.set(toId, defaults.to);
+    from.addEventListener("change", () => {
+      if (from.value > to.value) to.value = from.value;
+      renderTableForPeriod();
+    });
+    to.addEventListener("change", () => {
+      if (to.value < from.value) from.value = to.value;
+      renderTableForPeriod();
+    });
+  });
+}
+
+function tablePeriodRows(fromId, toId) {
+  const from = $(fromId).value;
+  const to = $(toId).value;
+  return ALL.filter((row) => row.m >= from && row.m <= to);
 }
 
 function refreshMonthOptions() {
@@ -166,25 +200,6 @@ function scopeRows() {
 }
 
 function initFilters() {
-  // Table month filter
-  const tm = $("tableMonth");
-  if (tm) {
-    tm.innerHTML = '<option value="__all__">All months</option>';
-    tm.addEventListener("change", renderTable);
-  }
-  // Table year
-  const ty = $("tableYear");
-  if (ty) {
-    const years = [...new Set(MONTHS.map((m)=>m.slice(0,4)))].sort();
-    years.forEach(x=>ty.add(new Option(x,x)));
-    ty.value = years.includes(getCurrentYear()) ? getCurrentYear() : "__all__";
-    refreshTableMonthOptions();
-    ty.addEventListener("change", ()=>{
-      refreshTableMonthOptions();
-      renderTable();
-    });
-  }
-
   // Table make filter
   const tmk = $("tableMake");
   if (tmk) {
@@ -217,8 +232,8 @@ function initFilters() {
   // Reset
   if ($("resetFilters")) $("resetFilters").addEventListener("click", () => {
     if ($("tableSearch")) $("tableSearch").value = "";
-    if ($("tableYear")) $("tableYear").value = "__all__";
-    if ($("tableMonth")) $("tableMonth").value = "__all__";
+    $("tableFrom").value = TABLE_PERIOD_DEFAULTS.get("tableFrom");
+    $("tableTo").value = TABLE_PERIOD_DEFAULTS.get("tableTo");
     resetMultiFilter("tableMake");
     if ($("tableImporter")) $("tableImporter").value = "__all__";
     if ($("tableTier")) $("tableTier").value = "__all__";
@@ -274,12 +289,6 @@ function initFilters() {
     });
   }
   addMultiFilterListener("ovMake", renderOverview);
-  const ovy2 = $("ovYear");
-  if (ovy2) {
-    const years = [...new Set(MONTHS.map(m=>m.slice(0,4)))].sort();
-    years.forEach(x=>ovy2.add(new Option(x,x)));
-    ovy2.addEventListener("change", renderOverview);
-  }
   const ovt2 = $("ovTier");
   if (ovt2) {
     const tiers = [...new Set(ALL.map(r=>r.tier).filter(Boolean))].sort();
@@ -291,8 +300,8 @@ function initFilters() {
   if (ovc2) {
     const countries = [...new Set(ALL.map(r=>r.country).filter(Boolean))].sort();
     countries.forEach(x=>ovc2.add(new Option(x,x)));
-    ovc2.addEventListener("change", renderOverview);
   }
+  addMultiFilterListener("ovCountry", renderOverview);
   const ovi = $("ovImporter");
   if (ovi) ovi.addEventListener("change", renderOverview);
   const ovBody = $("ovBody");
@@ -393,6 +402,16 @@ function initRegistrationWindow() {
   });
   $("windowRankYear").addEventListener("change", renderRegistrationWindow);
   $("windowRankMonth").addEventListener("change", renderRegistrationWindow);
+  $("windowYtdShareFrom").addEventListener("change", renderRegistrationWindow);
+  $("windowYtdShareTo").addEventListener("change", renderRegistrationWindow);
+  const ytdThrough = $("windowYtdThrough");
+  MONTHS.filter((month) => month.startsWith(LATEST.slice(0, 4))).forEach((month) => {
+    const number = month.slice(5, 7);
+    ytdThrough.add(new Option(new Date(Number(LATEST.slice(0, 4)), Number(number) - 1, 1)
+      .toLocaleDateString("en-SG", { month: "long" }), number));
+  });
+  ytdThrough.value = LATEST.slice(5, 7);
+  ytdThrough.addEventListener("change", renderRegistrationWindow);
   from.addEventListener("change", () => {
     if (from.value > to.value) to.value = from.value;
     renderRegistrationWindow();
@@ -644,7 +663,7 @@ function renderRegistrationWindow() {
 }
 
 function getRegistrationYtdComparison() {
-  const cutoffMonth = Number(LATEST.slice(5, 7));
+  const cutoffMonth = Number($("windowYtdThrough").value);
   const years = [...new Set(MONTHS.map((month) => month.slice(0, 4)))].filter((year) => year <= LATEST.slice(0, 4)).sort();
   const filters = getWindowFilterSets();
   return years.map((year) => ({
@@ -658,7 +677,8 @@ function getRegistrationYtdComparison() {
 
 function renderRegistrationYtdComparison() {
   const values = getRegistrationYtdComparison();
-  const currentMonth = new Date(Number(LATEST.slice(0, 4)), Number(LATEST.slice(5, 7)) - 1, 1)
+  const cutoffMonth = Number($("windowYtdThrough").value);
+  const currentMonth = new Date(2000, cutoffMonth - 1, 1)
     .toLocaleDateString("en-SG", { month: "short" });
   $("windowYtdNote").textContent = `January to ${currentMonth} for each year, using the make, AMD/PI, fuel and body filters above.`;
   const tbody = $("windowYtdTable").tBodies[0];
@@ -701,6 +721,122 @@ function renderRegistrationYtdComparison() {
       scales: {
         x: { ticks: { color: "#8aa5a2" }, grid: { display: false } },
         y: { beginAtZero: true, ticks: { color: "#8aa5a2", callback: formatWindowNumber }, grid: { color: "#24404a" } },
+      },
+    },
+  });
+  renderRegistrationYtdMarketShare();
+}
+
+function getRegistrationYtdMarketShare() {
+  const cutoffMonth = Number($("windowYtdThrough").value);
+  const years = [...new Set(MONTHS.map((month) => month.slice(0, 4)))]
+    .filter((year) => year <= LATEST.slice(0, 4))
+    .sort();
+  const filters = { ...getWindowFilterSets(), makes: new Set() };
+  const totalsByYear = new Map(years.map((year) => [year, new Map()]));
+  const marketTotals = new Map(years.map((year) => [year, 0]));
+  ALL.forEach((row) => {
+    const year = row.m.slice(0, 4);
+    if (!totalsByYear.has(year) || Number(row.m.slice(5, 7)) > cutoffMonth || !matchesWindowDimensions(row, true, filters)) return;
+    const units = row.u || 0;
+    const totals = totalsByYear.get(year);
+    totals.set(row.make, (totals.get(row.make) || 0) + units);
+    marketTotals.set(year, marketTotals.get(year) + units);
+  });
+
+  const selectedMakes = selectedFilterValues("windowMakes");
+  const latestTotals = totalsByYear.get(LATEST.slice(0, 4));
+  const makes = selectedMakes.size
+    ? [...selectedMakes].sort()
+    : [...latestTotals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 8).map(([make]) => make);
+  const rows = makes.flatMap((make) => years.map((year, index) => {
+    const units = totalsByYear.get(year).get(make) || 0;
+    const marketTotal = marketTotals.get(year) || 0;
+    const share = marketTotal ? units / marketTotal * 100 : 0;
+    const previousYear = years[index - 1];
+    const previousUnits = previousYear ? totalsByYear.get(previousYear).get(make) || 0 : null;
+    const previousMarketTotal = previousYear ? marketTotals.get(previousYear) || 0 : null;
+    const previousShare = previousMarketTotal ? previousUnits / previousMarketTotal * 100 : null;
+    const shareChange = previousShare == null ? null : share - previousShare;
+    const shareChangePercent = previousShare ? shareChange / previousShare * 100 : null;
+    return { make, year, units, share, shareChange, shareChangePercent };
+  }));
+  return { years, makes, rows, cutoffMonth, totalsByYear, marketTotals };
+}
+
+function renderRegistrationYtdMarketShare() {
+  const comparison = getRegistrationYtdMarketShare();
+  const monthLabel = new Date(2000, comparison.cutoffMonth - 1, 1)
+    .toLocaleDateString("en-SG", { month: "short" });
+  $("windowYtdShareNote").textContent =
+    `The chart shows January to ${monthLabel} for each year. Shares use all makes in the selected AMD/PI, fuel and body segment; choose makes in the filter above or leave unselected to show the top eight in the latest YTD. Use the year selectors below to compare any two YTD periods.`;
+  const fromSelect = $("windowYtdShareFrom");
+  const toSelect = $("windowYtdShareTo");
+  if (fromSelect.options.length !== comparison.years.length) {
+    fromSelect.replaceChildren(...comparison.years.map((year) => new Option(year, year)));
+    toSelect.replaceChildren(...comparison.years.map((year) => new Option(year, year)));
+    fromSelect.value = comparison.years.at(-2) || comparison.years.at(-1) || "";
+    toSelect.value = comparison.years.at(-1) || "";
+  }
+  const fromYear = fromSelect.value;
+  const toYear = toSelect.value;
+  const fromTotals = comparison.totalsByYear.get(fromYear);
+  const toTotals = comparison.totalsByYear.get(toYear);
+  const fromMarket = comparison.marketTotals.get(fromYear) || 0;
+  const toMarket = comparison.marketTotals.get(toYear) || 0;
+  $("windowYtdShareCompareNote").textContent =
+    `Comparing January–${monthLabel} ${fromYear} with January–${monthLabel} ${toYear}. Market share is calculated against all makes within the selected AMD/PI, fuel and body filters. Change is shown in percentage points and as a relative percentage.`;
+  const tbody = $("windowYtdShareCompareTable").tBodies[0];
+  tbody.replaceChildren();
+  comparison.makes.forEach((make) => {
+    const fromUnits = fromTotals?.get(make) || 0;
+    const toUnits = toTotals?.get(make) || 0;
+    const fromShare = fromMarket ? fromUnits / fromMarket * 100 : 0;
+    const toShare = toMarket ? toUnits / toMarket * 100 : 0;
+    const shareChange = toShare - fromShare;
+    const shareChangePercent = fromShare ? shareChange / fromShare * 100 : null;
+    const row = tbody.insertRow();
+    [
+      make,
+      formatWindowNumber(fromUnits),
+      `${fromShare.toFixed(2)}%`,
+      formatWindowNumber(toUnits),
+      `${toShare.toFixed(2)}%`,
+      `${shareChange > 0 ? "+" : ""}${shareChange.toFixed(2)}`,
+      shareChangePercent == null ? "—" : `${shareChangePercent > 0 ? "+" : ""}${shareChangePercent.toFixed(1)}%`,
+    ].forEach((value, index) => {
+      const cell = row.insertCell();
+      cell.textContent = value;
+      if (index > 1) cell.className = "num";
+    });
+  });
+
+  if (windowYtdShareChart) windowYtdShareChart.destroy();
+  windowYtdShareChart = new Chart($("windowYtdShareChart"), {
+    type: "line",
+    data: {
+      labels: comparison.years,
+      datasets: comparison.makes.map((make, index) => ({
+        label: make,
+        data: comparison.rows
+          .filter((row) => row.make === make)
+          .map((row) => row.share),
+        borderColor: getColor(index),
+        backgroundColor: getColor(index),
+        tension: 0.25,
+        pointRadius: 3,
+      })),
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: "bottom", labels: { color: "#e8f1ef" } },
+        tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${Number(context.raw || 0).toFixed(2)}% market share` } },
+      },
+      scales: {
+        x: { ticks: { color: "#8aa5a2" }, grid: { display: false } },
+        y: { beginAtZero: true, ticks: { color: "#8aa5a2", callback: (value) => `${value}%` }, grid: { color: "#24404a" } },
       },
     },
   });
@@ -817,13 +953,9 @@ function getFilteredRegistrationTableRows() {
   const bodies = selectedFilterValues("tableBody");
   const fuels = selectedFilterValues("tableFuel");
   const query = $("tableSearch").value.trim().toLowerCase();
-  const year = $("tableYear").value;
-  const month = $("tableMonth").value;
   const importer = $("tableImporter").value;
   const tier = $("tableTier").value;
-  return scopeRows().filter((row) =>
-    (year === "__all__" || row.m.startsWith(year)) &&
-    (month === "__all__" || row.m === month) &&
+  return tablePeriodRows("tableFrom", "tableTo").filter((row) =>
     (!makes.size || makes.has(row.make)) &&
     (importer === "__all__" || row.importer === importer) &&
     (tier === "__other__" ? !row.tier : tier === "__all__" || row.tier === tier) &&
@@ -884,6 +1016,7 @@ function exportRegistrationsWorkbook() {
     ["Body Types", "bodyChart"],
     ["Top Makes", "makeChart"],
     ["YTD Comparison Chart", "windowYtdChart"],
+    ["YTD Share Chart", "windowYtdShareChart"],
   ].forEach(([name, id]) => addSheet(name, chartToWorksheetRows(id)));
   addSheet("Make Overview", tableToWorksheetRows("overviewTable"));
   addSheet("Distributor Rankings", tableToWorksheetRows("distributorTable"));
@@ -912,6 +1045,7 @@ function exportRegistrationsWorkbook() {
       return [item.year, item.units, change, previous?.units ? change / previous.units * 100 : null];
     }),
   ]);
+  addSheet("YTD Market Share", tableToWorksheetRows("windowYtdShareCompareTable"));
   XLSX.writeFile(workbook, "SGCarData-registrations.xlsx");
 }
 
@@ -1403,7 +1537,7 @@ function renderMakeChart() {
 function renderDistributorTable() {
   const table = $("distributorTable");
   if (!table) return;
-  const rows = scopeRows();
+  const rows = tablePeriodRows("distributorFrom", "distributorTo");
   const jointBMW = "EUROKARS AUTO / SIME MOTORS";
   const totals = {};
   let jointBMWUnits = 0;
@@ -1437,19 +1571,15 @@ function renderDistributorTable() {
 function renderTable() {
   const tbody = document.querySelector("#dataTable tbody");
   if (!tbody) return;
-  let rows = scopeRows();
+  let rows = tablePeriodRows("tableFrom", "tableTo");
   const q = $("tableSearch") ? $("tableSearch").value.trim().toLowerCase() : "";
-  const tm = $("tableMonth") ? $("tableMonth").value : "__all__";
   const tmk = selectedFilterValues("tableMake");
   const tim = $("tableImporter") ? $("tableImporter").value : "__all__";
   const ttier = $("tableTier") ? $("tableTier").value : "__all__";
   const tbd = selectedFilterValues("tableBody");
   const tf = selectedFilterValues("tableFuel");
 
-  const ty = $("tableYear") ? $("tableYear").value : "__all__";
   rows = rows.filter((r) => {
-    if (ty !== "__all__" && r.m.slice(0,4) !== ty) return false;
-    if (tm !== "__all__" && r.m !== tm) return false;
     if (tmk.size && !tmk.has(r.make)) return false;
     if (tim !== "__all__" && r.importer !== tim) return false;
     if (ttier === "__other__" ? Boolean(r.tier) : ttier !== "__all__" && r.tier !== ttier) return false;
@@ -1478,11 +1608,9 @@ function pctOfTotal(total, v) {
 function renderOverview() {
   const tbody = document.querySelector("#overviewTable tbody");
   if (!tbody) return;
-  let rows = scopeRows();
-  const ovy = $("scopeYear").value === "__all__" && $("ovYear") ? $("ovYear").value : "__all__";
-  if (ovy !== "__all__") rows = rows.filter(r=>r.m.slice(0,4)===ovy);
+  const rows = tablePeriodRows("overviewFrom", "overviewTo");
   const ovt = $("ovTier") ? $("ovTier").value : "__all__";
-  const ovc = $("ovCountry") ? $("ovCountry").value : "__all__";
+  const ovCountries = selectedFilterValues("ovCountry");
   const ovi = $("ovImporter") ? $("ovImporter").value : "__all__";
   const ovMake = selectedFilterValues("ovMake");
   const ovBody = selectedFilterValues("ovBody");
@@ -1490,7 +1618,7 @@ function renderOverview() {
   const totals = {};
   rows.forEach(r=>{
     if (ovt === "__other__" ? Boolean(r.tier) : ovt !== "__all__" && r.tier !== ovt) return;
-    if (ovc !== "__all__" && r.country !== ovc) return;
+    if (ovCountries.size && !ovCountries.has(r.country)) return;
     if (ovi !== "__all__" && r.importer !== ovi) return;
     if (ovMake.size && !ovMake.has(r.make)) return;
     if (ovBody.size && !ovBody.has(r.body)) return;
