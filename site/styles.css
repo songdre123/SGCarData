@@ -639,9 +639,12 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 .stock-section-title { margin: 0 0 10px; font-size: 14px; }
 .stock-empty { align-self: center; }
+.market-movers > section { min-width: 0; }
+.market-movers .table-wrap { min-width: 0; max-width: 100%; }
 @media (max-width: 680px) {
   main { padding: 14px 10px; }
   .panel { padding: 14px; }
   .panel-head { align-items: flex-start; }
   .correlations-page .panel-head > .btn { margin-left: 0; }
+  .market-movers { grid-template-columns: minmax(0, 1fr); }
 }

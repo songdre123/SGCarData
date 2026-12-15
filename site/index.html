@@ -14,7 +14,7 @@
 
 
 <title>LTA Car Dashboard</title>
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
     <link rel="icon" type="image/png" href="favicon.png">
 
 </head>
@@ -93,6 +93,20 @@
   <section class="panel">
     <div class="panel-head">
       <h2>Biggest growers and decliners</h2>
+      <label>Compare
+        <select id="windowRankPeriod" aria-label="Grower and decliner comparison period">
+          <option value="window">Selected window</option>
+          <option value="ytd">YTD vs prior year</option>
+          <option value="latest-month">Latest month vs previous month</option>
+          <option value="selected-month">Selected month vs previous month</option>
+        </select>
+      </label>
+      <label id="windowRankYearLabel" hidden>Year
+        <select id="windowRankYear" aria-label="Grower and decliner YTD year"></select>
+      </label>
+      <label id="windowRankMonthLabel" hidden>Month
+        <select id="windowRankMonth" aria-label="Grower and decliner selected month"></select>
+      </label>
       <label>Rank by
         <select id="windowRankMode">
           <option value="units">Unit change</option>
@@ -100,19 +114,19 @@
         </select>
       </label>
     </div>
-    <p class="table-note" id="windowRankNote">Comparing makes between the first and last month in the selected window.</p>
+    <p class="table-note" id="windowRankNote">Compare registration changes across the selected window, year-to-date, or month-to-month.</p>
     <div class="split market-movers">
       <section>
         <h3 class="stock-section-title">Biggest growers</h3>
         <div class="table-wrap">
-          <table><thead><tr><th>Make</th><th class="num">Start</th><th class="num">End</th><th class="num">Change</th><th class="num">Change %</th></tr></thead>
+          <table><thead><tr><th>Make</th><th class="num window-rank-baseline">Start</th><th class="num window-rank-current">End</th><th class="num">Change</th><th class="num">Change %</th></tr></thead>
             <tbody id="windowGrowers"></tbody></table>
         </div>
       </section>
       <section>
         <h3 class="stock-section-title">Biggest decliners</h3>
         <div class="table-wrap">
-          <table><thead><tr><th>Make</th><th class="num">Start</th><th class="num">End</th><th class="num">Change</th><th class="num">Change %</th></tr></thead>
+          <table><thead><tr><th>Make</th><th class="num window-rank-baseline">Start</th><th class="num window-rank-current">End</th><th class="num">Change</th><th class="num">Change %</th></tr></thead>
             <tbody id="windowDecliners"></tbody></table>
         </div>
       </section>
@@ -417,7 +431,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="ui.js"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 <script>
 // hamburger responsive fix
 (function(){

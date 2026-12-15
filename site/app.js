@@ -357,6 +357,15 @@ function initRegistrationWindow() {
   const latestIndex = MONTHS.indexOf(LATEST);
   from.value = MONTHS[Math.max(0, latestIndex - 11)] || MONTHS[0] || "";
   to.value = LATEST || MONTHS.at(-1) || "";
+  const allRankYears = [...new Set(MONTHS.map((month) => month.slice(0, 4)))].sort();
+  const comparableRankYears = allRankYears.filter((year) =>
+    MONTHS.some((month) => month.startsWith(`${Number(year) - 1}-`)),
+  );
+  const rankYears = comparableRankYears.length ? comparableRankYears : allRankYears;
+  rankYears.forEach((year) => $("windowRankYear").add(new Option(year, year)));
+  $("windowRankYear").value = rankYears.includes(LATEST.slice(0, 4)) ? LATEST.slice(0, 4) : rankYears.at(-1);
+  MONTHS.forEach((month) => $("windowRankMonth").add(new Option(month, month)));
+  $("windowRankMonth").value = LATEST;
 
   [...new Set(ALL.map((row) => row.make).filter(Boolean))]
     .sort()
@@ -376,6 +385,14 @@ function initRegistrationWindow() {
     addMultiFilterListener(id, renderRegistrationWindow);
   });
   $("windowRankMode").addEventListener("change", renderRegistrationWindow);
+  $("windowRankPeriod").addEventListener("change", () => {
+    const period = $("windowRankPeriod").value;
+    $("windowRankYearLabel").hidden = period !== "ytd";
+    $("windowRankMonthLabel").hidden = period !== "selected-month";
+    renderRegistrationWindow();
+  });
+  $("windowRankYear").addEventListener("change", renderRegistrationWindow);
+  $("windowRankMonth").addEventListener("change", renderRegistrationWindow);
   from.addEventListener("change", () => {
     if (from.value > to.value) to.value = from.value;
     renderRegistrationWindow();
@@ -425,6 +442,74 @@ function sumUnitsByMake(rows, month) {
   return totals;
 }
 
+function getRankingPeriod() {
+  const mode = $("windowRankPeriod").value;
+  if (mode === "window") {
+    return {
+      baselineStart: $("windowFrom").value,
+      baselineEnd: $("windowFrom").value,
+      currentStart: $("windowTo").value,
+      currentEnd: $("windowTo").value,
+      label: `selected window ${$("windowFrom").value} to ${$("windowTo").value}`,
+      baselineLabel: $("windowFrom").value,
+      currentLabel: $("windowTo").value,
+    };
+  }
+  if (mode === "ytd") {
+    const year = $("windowRankYear").value;
+    const months = MONTHS.filter((month) => month.startsWith(`${year}-`));
+    const cutoff = months.at(-1)?.slice(5, 7);
+    if (!cutoff) return null;
+    const previousYear = String(Number(year) - 1);
+    return {
+      baselineStart: `${previousYear}-01`,
+      baselineEnd: `${previousYear}-${cutoff}`,
+      currentStart: `${year}-01`,
+      currentEnd: `${year}-${cutoff}`,
+      label: `${year} YTD vs ${previousYear} YTD (Jan–${cutoff})`,
+      baselineLabel: `${previousYear} YTD`,
+      currentLabel: `${year} YTD`,
+    };
+  }
+  const currentMonth = mode === "latest-month" ? LATEST : $("windowRankMonth").value;
+  const monthIndex = MONTHS.indexOf(currentMonth);
+  const previousMonth = MONTHS[monthIndex - 1];
+  if (!previousMonth) return null;
+  return {
+    baselineStart: previousMonth,
+    baselineEnd: previousMonth,
+    currentStart: currentMonth,
+    currentEnd: currentMonth,
+    label: `${currentMonth} vs ${previousMonth}`,
+    baselineLabel: previousMonth,
+    currentLabel: currentMonth,
+  };
+}
+
+function getRegistrationRankings() {
+  const period = getRankingPeriod();
+  if (!period) return { period: null, growers: [], decliners: [] };
+  const filters = getWindowFilterSets();
+  const inPeriod = (row, start, end) => row.m >= start && row.m <= end && matchesWindowDimensions(row, false, filters);
+  const baselineTotals = sumUnitsByMake(ALL.filter((row) => inPeriod(row, period.baselineStart, period.baselineEnd)));
+  const currentTotals = sumUnitsByMake(ALL.filter((row) => inPeriod(row, period.currentStart, period.currentEnd)));
+  const selectedMakes = filters.makes;
+  const rankingMakes = new Set([...baselineTotals.keys(), ...currentTotals.keys(), ...selectedMakes]);
+  const rankings = [...rankingMakes].map((make) => {
+    const start = baselineTotals.get(make) || 0;
+    const end = currentTotals.get(make) || 0;
+    const change = end - start;
+    return { make, start, end, change, percent: start ? change / start * 100 : null };
+  }).filter((row) => row.change !== 0);
+  const byPercent = $("windowRankMode").value === "percent";
+  const score = (row) => byPercent
+    ? row.percent == null ? Number.POSITIVE_INFINITY : row.percent
+    : row.change;
+  const growers = rankings.filter((row) => row.change > 0).sort((a, b) => score(b) - score(a) || b.change - a.change).slice(0, 5);
+  const decliners = rankings.filter((row) => row.change < 0).sort((a, b) => score(a) - score(b) || a.change - b.change).slice(0, 5);
+  return { period, growers, decliners };
+}
+
 function registrationWindowAnalysis() {
   const rows = getWindowRows();
   const allMakesRows = getWindowRows({ excludeMakes: true });
@@ -458,22 +543,8 @@ function registrationWindowAnalysis() {
     };
   });
 
-  const startTotals = sumUnitsByMake(rows, $("windowFrom").value);
-  const endTotals = sumUnitsByMake(rows, $("windowTo").value);
-  const rankingMakes = new Set([...rows.map((row) => row.make), ...selectedMakes]);
-  const rankings = [...rankingMakes].map((make) => {
-    const start = startTotals.get(make) || 0;
-    const end = endTotals.get(make) || 0;
-    const change = end - start;
-    return { make, start, end, change, percent: start ? change / start * 100 : null };
-  }).filter((row) => row.change !== 0);
-  const byPercent = $("windowRankMode").value === "percent";
-  const score = (row) => byPercent
-    ? row.percent == null ? Number.POSITIVE_INFINITY : row.percent
-    : row.change;
-  const growers = rankings.filter((row) => row.change > 0).sort((a, b) => score(b) - score(a) || b.change - a.change).slice(0, 5);
-  const decliners = rankings.filter((row) => row.change < 0).sort((a, b) => score(a) - score(b) || a.change - b.change).slice(0, 5);
-  return { rows, allMakesRows, overview, growers, decliners, previousMonth, totalMarket };
+  const rankings = getRegistrationRankings();
+  return { rows, allMakesRows, overview, ...rankings, previousMonth, totalMarket };
 }
 
 function formatWindowNumber(value) {
@@ -547,7 +618,7 @@ function renderWindowRankings(growers, decliners) {
       const cell = tr.insertCell();
       cell.colSpan = 5;
       cell.className = "table-note";
-      cell.textContent = "No changes in this direction for the selected window.";
+      cell.textContent = "No changes in this direction for the selected comparison.";
     }
   };
   renderSide("windowGrowers", growers);
@@ -560,7 +631,15 @@ function renderRegistrationWindow() {
   renderWindowCards(analysis.overview.map((item) => ({ ...item, previousMonth: analysis.previousMonth })));
   renderWindowRankings(analysis.growers, analysis.decliners);
   $("windowOverviewNote").textContent = `${$("windowFrom").value} to ${$("windowTo").value} · ${analysis.overview.length} make${analysis.overview.length === 1 ? "" : "s"} shown · month-over-month change uses ${analysis.previousMonth} vs ${$("windowTo").value}`;
-  $("windowRankNote").textContent = `Comparing ${$("windowFrom").value} with ${$("windowTo").value}; ranked by ${$("windowRankMode").value === "units" ? "unit change" : "percentage change"}.`;
+  $("windowRankNote").textContent = analysis.period
+    ? `Comparing ${analysis.period.label}; ranked by ${$("windowRankMode").value === "units" ? "unit change" : "percentage change"}. Filters for makes, AMD/PI, fuel and body apply.`
+    : `No earlier month is available to compare against this selection.`;
+  document.querySelectorAll(".window-rank-baseline").forEach((header) => {
+    header.textContent = analysis.period?.baselineLabel || "Baseline";
+  });
+  document.querySelectorAll(".window-rank-current").forEach((header) => {
+    header.textContent = analysis.period?.currentLabel || "Current";
+  });
   renderRegistrationYtdComparison();
 }
 
@@ -816,12 +895,12 @@ function exportRegistrationsWorkbook() {
     ]),
   ]);
   addSheet("Window Movers", [
-    ["Direction", "Make", "Start month", "Start units", "End month", "End units", "Change", "Change (%)"],
+    ["Direction", "Make", `${windowAnalysis.period?.baselineLabel || "Baseline"} units`, `${windowAnalysis.period?.currentLabel || "Current"} units`, "Change", "Change (%)"],
     ...[
       ...windowAnalysis.growers.map((item) => ["Grower", item]),
       ...windowAnalysis.decliners.map((item) => ["Decliner", item]),
     ].map(([direction, item]) => [
-      direction, item.make, $("windowFrom").value, item.start, $("windowTo").value, item.end, item.change, item.percent,
+      direction, item.make, item.start, item.end, item.change, item.percent,
     ]),
   ]);
   const ytdComparison = getRegistrationYtdComparison();
