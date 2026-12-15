@@ -23,11 +23,12 @@
 <main>
   <section class="panel">
     <div class="panel-head"><h2>Import official LTA results</h2></div>
-    <p class="table-note">Edit the official LTA “Results of COE Bidding Exercise” CSV in your spreadsheet editor, then choose it here. The page validates and merges it with existing exercises; existing exercises with changed values are updated. The CSV is processed locally in your browser and is not sent to a server.</p>
+    <p class="table-note">Download the current COE data as a spreadsheet-friendly CSV to edit it, then choose that CSV here. You can also use an official LTA results CSV. The page validates and merges the rows with existing exercises; existing exercises with changed values are updated. The CSV is processed locally in your browser and is not sent to a server.</p>
     <div class="filters">
+      <button class="btn ghost" id="downloadCurrentCsv" type="button" disabled>Download current COE data (CSV)</button>
       <label>COE results CSV <input id="coeCsv" type="file" accept=".csv,text/csv"></label>
       <button class="btn" id="validateCsv" type="button">Validate and preview</button>
-      <button class="btn ghost" id="downloadCoe" type="button" disabled>Download updated COE data</button>
+      <button class="btn ghost" id="downloadCoe" type="button" disabled>Download merged coe.json</button>
     </div>
     <p class="table-note" id="coeAdminStatus" role="status" aria-live="polite">Load the current data and choose a CSV to begin.</p>
     <div class="table-wrap">
@@ -40,15 +41,15 @@
   <section class="panel">
     <div class="panel-head"><h2>Apply the update</h2></div>
     <ol>
-      <li>Edit and save the official results CSV on your computer.</li>
+      <li>Download the current COE CSV above (or get an official results CSV), then edit and save it on your computer.</li>
       <li>Upload it above, validate the rows, and review the preview.</li>
       <li>Download the merged <code>coe.json</code>.</li>
-      <li>Replace <code>site/data/coe.json</code> with the downloaded file and commit/deploy the change.</li>
+      <li>On GitHub, replace <code>site/data/coe.json</code> with the downloaded <code>coe.json</code> and commit the change.</li>
     </ol>
-    <p class="table-note">This dashboard is a static website and cannot publish changes directly to the repository or server. Replace <code>site/data/coe.json</code> with the downloaded file, then commit and deploy it. No CSV data is uploaded to a server by this page.</p>
+    <p class="table-note">This dashboard is a static website and cannot publish changes directly to GitHub. Upload the downloaded <code>coe.json</code> to replace <code>site/data/coe.json</code> in your GitHub repository, then commit the change. No CSV data is uploaded to a server by this page.</p>
   </section>
 </main>
-<script src="coe-admin.js?v=2"></script>
+<script src="coe-admin.js?v=3"></script>
 <script>
 (() => {
   const menu = document.querySelector(".header-nav");

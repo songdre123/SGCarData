@@ -2,11 +2,15 @@ const $ = (id) => document.getElementById(id);
 let existing = [];
 let merged = null;
 let previewRows = [];
+let currentLoaded = false;
 
 async function loadCurrent() {
   const response = await fetch("data/coe.json");
   if (!response.ok) throw new Error(`Could not load current COE data: HTTP ${response.status}`);
   existing = await response.json();
+  if (!Array.isArray(existing)) throw new Error("Current COE data is not a valid record list.");
+  currentLoaded = true;
+  $("downloadCurrentCsv").disabled = false;
   $("coeAdminStatus").textContent = `Loaded ${existing.length.toLocaleString("en-SG")} existing COE records.`;
 }
 
@@ -87,6 +91,7 @@ function parseExercise(row, line) {
 }
 
 function validateAndMerge(text) {
+  text = text.replace(/^\uFEFF/, "");
   const [headers, ...data] = parseCsv(text);
   const required = [
     "Bidding Exercise", "Announcement Date", "Year", "Category", "Quota",
@@ -137,6 +142,41 @@ function validateAndMerge(text) {
   return { added, changed, unchanged: newRows.length - added - changed, incomplete };
 }
 
+function csvCell(value) {
+  const text = String(value ?? "");
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function currentDataCsv() {
+  const headers = [
+    "Bidding Exercise", "Announcement Date", "Year", "Category", "Quota",
+    "Quota Premium", "Total Bids Received", "Number of Successful Bids",
+  ];
+  const rows = [...existing]
+    .sort((a, b) => a.d.localeCompare(b.d) || a.c.localeCompare(b.c))
+    .map((row) => [
+      row.ex,
+      `${row.d.slice(8, 10)}/${row.d.slice(5, 7)}/${row.d.slice(0, 4)}`,
+      row.d.slice(0, 4),
+      `Cat ${row.c}`,
+      row.q,
+      row.p,
+      row.b,
+      row.s,
+    ]);
+  return [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+}
+
+function downloadFile(filename, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function showPreview() {
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({
     "&": "&amp;",
@@ -183,18 +223,21 @@ $("coeCsv").addEventListener("change", () => {
   $("coeAdminStatus").textContent = "CSV changed. Validate and preview the newly selected file before downloading.";
 });
 
+$("downloadCurrentCsv").addEventListener("click", () => {
+  if (!currentLoaded) {
+    $("coeAdminStatus").textContent = "Current COE data has not finished loading yet.";
+    return;
+  }
+  downloadFile("coe-current.csv", currentDataCsv(), "text/csv;charset=utf-8");
+  $("coeAdminStatus").textContent = "Downloaded current COE data as coe-current.csv. Edit it, then upload it above.";
+});
+
 $("downloadCoe").addEventListener("click", () => {
   if (!merged) {
     $("coeAdminStatus").textContent = "Validate a CSV before downloading updated data.";
     return;
   }
-  const blob = new Blob([JSON.stringify(merged)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "coe.json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadFile("coe.json", JSON.stringify(merged), "application/json");
 });
 
 loadCurrent().catch((error) => {
