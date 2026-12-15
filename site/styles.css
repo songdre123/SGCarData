@@ -639,6 +639,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 .stock-section-title { margin: 0 0 10px; font-size: 14px; }
 .stock-empty { align-self: center; }
+.table-period-title { color: var(--muted); font-size: 12px; font-weight: 700; }
 .table-copy-actions {
   display: flex;
   align-items: center;

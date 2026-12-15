@@ -780,6 +780,10 @@ function renderRegistrationYtdMarketShare() {
   }
   const fromYear = fromSelect.value;
   const toYear = toSelect.value;
+  $("ytdShareFromUnitsHeader").textContent = `${fromYear} YTD units`;
+  $("ytdShareFromHeader").textContent = `${fromYear} market share`;
+  $("ytdShareToUnitsHeader").textContent = `${toYear} YTD units`;
+  $("ytdShareToHeader").textContent = `${toYear} market share`;
   const fromTotals = comparison.totalsByYear.get(fromYear);
   const toTotals = comparison.totalsByYear.get(toYear);
   const fromMarket = comparison.marketTotals.get(fromYear) || 0;
@@ -1566,6 +1570,8 @@ function renderDistributorTable() {
     { get: (row) => row.units, num: 1, sum: 1 },
     { get: (row) => row.share, num: 1, dec: 1, suf: "%" },
   ], { reset: true });
+  $("distributorTableNote").textContent =
+    `Showing registrations from ${$("distributorFrom").value} to ${$("distributorTo").value}.`;
 }
 
 function renderTable() {
@@ -1593,7 +1599,8 @@ function renderTable() {
     { get: r => r.m }, { get: r => r.make }, { get: r => r.importer }, { get: r => r.fuel }, { get: r => r.body },
     { get: r => r.u, num: 1, sum: 1 }, { get: r => r.country || "" }, { get: r => r.tier || "" }, { get: r => r.distributor || "" }], { reset: true });
   const note = $("tableNote");
-  if (note) note.textContent = `${fmt(rows.length)} rows match your filters`;
+  if (note) note.textContent =
+    `${fmt(rows.length)} rows match your filters · ${$("tableFrom").value} to ${$("tableTo").value}`;
 }
 
 initPanelToggles();
@@ -1645,4 +1652,6 @@ function renderOverview() {
     { get: (x, i) => i + 1 }, { get: x => x.make }, { get: x => x.u, num: 1, sum: 1 }, { get: x => x.ad, num: 1, sum: 1 }, { get: x => x.pct, num: 1, sum: 1, dec: 1, suf: "%" },
     { get: x => x.pctEv, num: 1, dec: 1, suf: "%" }, { get: x => x.pctPi, num: 1, dec: 1, suf: "%" },
     { get: x => x.ev, num: 1, sum: 1 }, { get: x => x.pi, num: 1, sum: 1 }, { get: x => x.c }], { reset: true });
+  $("overviewTableNote").textContent =
+    `Showing registrations from ${$("overviewFrom").value} to ${$("overviewTo").value}.`;
 }
